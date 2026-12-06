@@ -3,10 +3,10 @@ name: Fetch and Dissect Stock RG353P Linux
 on:
   workflow_dispatch:
     inputs:
-      gdrive_file_url:
-        description: 'Direct Google Drive file URL for stock RG353P Linux archive'
+      gdrive_file_id:
+        description: 'Google Drive File ID for stock RG353P Linux archive'
         required: true
-        default: 'https://drive.google.com/file/d/1iRVoioHp5y1OO098IG8Q5s1zi2SV83SI/view?usp=drivesdk'
+        default: '1iRVoioHp5y1OO098IG8Q5s1zi2SV83SI'
       release_tag:
         description: 'GitHub Release tag to cache the raw stock image'
         required: true
@@ -22,17 +22,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dissection tools
+      - name: Install dissection & Drive tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y p7zip-full unzip parted fdisk util-linux device-tree-compiler python3-pip
-          pip3 install --quiet --upgrade gdown
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full unzip parted fdisk util-linux device-tree-compiler rclone
 
-      - name: Download stock archive from Google Drive (one-time)
+      - name: Download stock archive from Google Drive (Authenticated)
         run: |
           mkdir -p "${{ runner.temp }}/gdrive_dl"
-          cd "${{ runner.temp }}/gdrive_dl"
-          gdown "${{ github.event.inputs.gdrive_file_url }}"
+          printf '%s' "${{ secrets.GDRIVE_SA_JSON_B64 }}" | base64 -d > "${{ runner.temp }}/sa.json"
+          rclone --drive-service-account-file="${{ runner.temp }}/sa.json" \
+            backend copyid :drive: "${{ github.event.inputs.gdrive_file_id }}" "${{ runner.temp }}/gdrive_dl/"
+          rm -f "${{ runner.temp }}/sa.json"
           ls -lhR "${{ runner.temp }}/gdrive_dl"
 
       - name: Unpack stock image
