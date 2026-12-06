@@ -1,0 +1,128 @@
+name: Fetch and Dissect Stock RG353P Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      gdrive_folder_id:
+        description: 'Anbernic RG353-Linux Google Drive Folder ID'
+        required: true
+        default: '1qVCN_xsQGrvtZzhClBltbslQ86f8Yrji'
+      release_tag:
+        description: 'GitHub Release tag to cache the raw stock image'
+        required: true
+        default: 'stock-base-v1'
+
+permissions:
+  contents: write
+
+jobs:
+  dissect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dissection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full unzip parted fdisk util-linux device-tree-compiler python3-pip
+          pip3 install --quiet gdown
+
+      - name: Download stock archive from Google Drive (one-time)
+        run: |
+          mkdir -p /tmp/gdrive_dl
+          gdown --folder "https://drive.google.com/drive/folders/${{ github.event.inputs.gdrive_folder_id }}" -O /tmp/gdrive_dl --remaining-ok
+          ls -lhR /tmp/gdrive_dl
+
+      - name: Unpack newest image (prefer 20230403)
+        id: unpack
+        run: |
+          mkdir -p /tmp/unpacked
+          ARCHIVE=$(find /tmp/gdrive_dl -type f \( -iname "*.7z" -o -iname "*.zip" -o -iname "*.xz" -o -iname "*.gz" -o -iname "*.img" \) | sort | tail -n 1)
+          echo "Selected archive: $ARCHIVE"
+
+          case "$ARCHIVE" in
+            *.7z)  7z x "$ARCHIVE" -o/tmp/unpacked ;;
+            *.zip) unzip -q "$ARCHIVE" -d /tmp/unpacked ;;
+            *.xz)  cp "$ARCHIVE" /tmp/unpacked/ && unxz /tmp/unpacked/*.xz ;;
+            *.gz)  cp "$ARCHIVE" /tmp/unpacked/ && gunzip /tmp/unpacked/*.gz ;;
+            *.img) cp "$ARCHIVE" /tmp/unpacked/ ;;
+          esac
+
+          IMG_PATH=$(find /tmp/unpacked -type f -iname "*.img" | head -n 1)
+          echo "Unpacked image: $IMG_PATH"
+          ls -lh "$IMG_PATH"
+          echo "img_path=$IMG_PATH" >> $GITHUB_OUTPUT
+
+      - name: Cache unpacked image to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMG_PATH="${{ steps.unpack.outputs.img_path }}"
+          IMG_NAME=$(basename "$IMG_PATH")
+          xz -T0 -3 -c "$IMG_PATH" > "/tmp/${IMG_NAME}.xz"
+          gh release delete "${{ github.event.inputs.release_tag }}" --yes || true
+          gh release create "${{ github.event.inputs.release_tag }}" "/tmp/${IMG_NAME}.xz" \
+            --title "Stock RG353P Linux Base (${IMG_NAME})" \
+            --notes "Cached one-time extraction from Anbernic Google Drive folder ${{ github.event.inputs.gdrive_folder_id }}."
+
+      - name: Dissect partition table, bootloader, and boot files
+        run: |
+          IMG_PATH="${{ steps.unpack.outputs.img_path }}"
+          OUT_DIR="vendor/stock-rg353p"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR/boot_files" "$OUT_DIR/decompiled_dts" "$OUT_DIR/rootfs_hooks"
+
+          # 1. Dump partition layout & raw 16MB bootloader sectors (0..32767)
+          fdisk -l "$IMG_PATH" > "$OUT_DIR/partition_map.txt"
+          parted -s "$IMG_PATH" unit s print >> "$OUT_DIR/partition_map.txt"
+          dd if="$IMG_PATH" of="$OUT_DIR/uboot_raw_16mb.bin" bs=512 count=32768 status=none
+
+          # 2. Extract U-Boot environment/bootcmd strings to see exact boot file lookup order
+          strings "$OUT_DIR/uboot_raw_16mb.bin" | grep -E "U-Boot|extlinux|boot\.ini|boot\.scr|bootcmd|mmc|fatload|ext4load|kernel_addr|fdt_addr|distro" > "$OUT_DIR/uboot_bootcmd_strings.txt" || true
+
+          # 3. Loop-mount partitions and inspect
+          LOOP_DEV=$(sudo losetup -fP --show "$IMG_PATH")
+          echo "Attached loop device: $LOOP_DEV"
+          sudo blkid "${LOOP_DEV}"* > "$OUT_DIR/blkid.txt" || true
+
+          # Mount Partition 1 (BOOT)
+          if [ -b "${LOOP_DEV}p1" ]; then
+            sudo mkdir -p /mnt/p1
+            sudo mount -o ro "${LOOP_DEV}p1" /mnt/p1
+            find /mnt/p1 -maxdepth 4 -ls > "$OUT_DIR/p1_tree.txt"
+            sudo cp -r /mnt/p1/* "$OUT_DIR/boot_files/" || true
+            sudo chown -R $USER:$USER "$OUT_DIR/boot_files"
+            sudo umount /mnt/p1
+          fi
+
+          # Decompile any .dtb found in boot_files
+          find "$OUT_DIR/boot_files" -type f -iname "*.dtb" | while read -r dtb; do
+            base=$(basename "$dtb" .dtb)
+            dtc -I dtb -O dts -o "$OUT_DIR/decompiled_dts/${base}.dts" "$dtb" 2>/dev/null || true
+          done
+
+          # Mount Partition 2 (ROOTFS) if present to grab fstab, init scripts, and Wi-Fi/BT firmware
+          if [ -b "${LOOP_DEV}p2" ]; then
+            sudo mkdir -p /mnt/p2
+            sudo mount -o ro "${LOOP_DEV}p2" /mnt/p2
+            find /mnt/p2 -maxdepth 3 -ls > "$OUT_DIR/p2_tree.txt"
+            [ -f /mnt/p2/etc/fstab ] && sudo cp /mnt/p2/etc/fstab "$OUT_DIR/rootfs_hooks/"
+            [ -d /mnt/p2/etc/init.d ] && sudo cp -r /mnt/p2/etc/init.d "$OUT_DIR/rootfs_hooks/"
+            [ -d /mnt/p2/lib/firmware ] && sudo cp -r /mnt/p2/lib/firmware "$OUT_DIR/rootfs_hooks/"
+            sudo chown -R $USER:$USER "$OUT_DIR/rootfs_hooks"
+            sudo umount /mnt/p2
+          fi
+
+          sudo losetup -d "$LOOP_DEV"
+
+          # Remove any file > 90MB from git commit path (cached in Release instead)
+          find "$OUT_DIR" -type f -size +90M -print -delete
+
+      - name: Commit extracted bootloader & boot layout to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add vendor/stock-rg353p
+          git commit -m "chore: extract stock RG353P bootloader, DTB, and boot layout" || echo "No changes to commit"
+          git push
