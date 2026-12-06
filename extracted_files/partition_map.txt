@@ -1,0 +1,20 @@
+Disk /home/runner/work/_temp/unpacked/anbernic-rg353-31-20230403.img: 4.02 GiB, 4311744512 bytes, 8421376 sectors
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+I/O size (minimum/optimal): 512 bytes / 512 bytes
+Disklabel type: dos
+Disk identifier: 0x00000000
+
+Device                                                           Boot   Start     End Sectors Size Id Type
+/home/runner/work/_temp/unpacked/anbernic-rg353-31-20230403.img1 *      32768 6324223 6291456   3G  c W95 FAT32 (LBA)
+/home/runner/work/_temp/unpacked/anbernic-rg353-31-20230403.img2      6324224 8421375 2097152   1G 83 Linux
+Model:  (file)
+Disk /home/runner/work/_temp/unpacked/anbernic-rg353-31-20230403.img: 8421376s
+Sector size (logical/physical): 512B/512B
+Partition Table: msdos
+Disk Flags: 
+
+Number  Start     End       Size      Type     File system  Flags
+ 1      32768s    6324223s  6291456s  primary  fat32        boot, lba
+ 2      6324224s  8421375s  2097152s  primary  ext4
+

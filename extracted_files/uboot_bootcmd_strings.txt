@@ -1,0 +1,517 @@
+mmc_bread
+mmc_init
+rk3399_emmc_phy_power_on
+rk3399_emmc_set_clock
+mmc-hs400-1_8v
+U-Boot SPL board init
+command in your U-Boot project: ./scripts/stacktrace.sh dump.txt %s
+mmc_blk
+%s: Re-init mmc_read_blocks error
+mmc write failed
+mmc erase failed
+mmc fail to send stop cmd
+U-Boot SPL 2017.09-gaaca6ffec1-211203 #zzz (Dec 03 2021 - 18:42:16)
+mmc-hs200-1_8v
+spl: unsupported mmc boot device.
+spl: could not initialize mmc. error: %d
+spl: mmc init failed with error: %d
+spl: mmc partition switch failed
+spl: mmc: wrong boot mode
+spl: could not find mmc device. error: %d
+U-Boot
+pmmc
+samsung,exynos-dwmmc
+samsung,exynos-mmc
+mmcsd
+_/dwmmc@fe2b0000
+d/dwmmc@fe2c0000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0_pins
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+[/dwmmc@fe2b0000
+mmc0
+mmc1
+mmc2
+mmc-hs200-1_8v
+FIT Image with ATF/OP-TEE/U-Boot
+U-Boot(64-bit)
+*U-Boot
+U-Boot dtb
+fb_mmc_flash_write
+fb_mmc_erase
+mmc_bread
+mmc_init
+rk3399_emmc_phy_power_on
+rk3399_emmc_set_clock
+bootcmd=boot_fit;boot_android ${devtype} ${devnum};setenv distro_bootpart 3&&run distro_bootcmd;
+fdt_addr_r=0x0a100000
+kernel_addr_no_low_bl32_r=0x00280000
+kernel_addr_r=0x00a80000
+kernel_addr_c=0x04080000
+rkimg_bootdev=if mmc dev 1 && rkimgtest mmc 1; then setenv devtype mmc; setenv devnum 1; echo Boot from SDcard;elif mmc dev 0; then setenv devtype mmc; setenv devnum 0;elif mtd_blk dev 0; then setenv devtype mtd; setenv devnum 0;elif mtd_blk dev 1; then setenv devtype mtd; setenv devnum 1;elif mtd_blk dev 2; then setenv devtype mtd; setenv devnum 2;elif rknand dev 0; then setenv devtype rknand; setenv devnum 0;elif rksfc dev 0; then setenv devtype spinand; setenv devnum 0;elif rksfc dev 1; then setenv devtype spinor; setenv devnum 1;fi; 
+mmc_boot=if mmc dev ${devnum}; then setenv devtype mmc; run scan_dev_for_boot_part; fi
+boot_efi_binary=load ${devtype} ${devnum}:${distro_bootpart} ${kernel_addr_r} efi/boot/bootaa64.efi; if fdt addr ${fdt_addr_r}; then bootefi ${kernel_addr_r} ${fdt_addr_r};else bootefi ${kernel_addr_r} ${fdtcontroladdr};fi
+load_efi_dtb=load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${prefix}${efi_fdtfile}
+scan_dev_for_efi=setenv efi_fdtfile ${fdtfile}; for prefix in ${efi_dtb_prefixes}; do if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}${efi_fdtfile}; then run load_efi_dtb; fi;done;if test -e ${devtype} ${devnum}:${distro_bootpart} efi/boot/bootaa64.efi; then echo Found EFI removable media binary efi/boot/bootaa64.efi; run boot_efi_binary; echo EFI LOAD FAILED: continuing...; fi; setenv efi_fdtfile
+boot_scripts=boot.scr.uimg boot.scr
+boot_script_dhcp=boot.scr.uimg
+boot_targets=mmc1 mmc0 usb0 pxe dhcp 
+boot_extlinux=sysboot ${devtype} ${devnum}:${distro_bootpart} any ${scriptaddr} ${prefix}extlinux/extlinux.conf
+scan_dev_for_extlinux=if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}extlinux/extlinux.conf; then echo Found ${prefix}extlinux/extlinux.conf; run boot_extlinux; echo SCRIPT FAILED: continuing...; fi
+boot_a_script=load ${devtype} ${devnum}:${distro_bootpart} ${scriptaddr} ${prefix}${script}; source ${scriptaddr}
+scan_dev_for_scripts=for script in ${boot_scripts}; do if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}${script}; then echo Found U-Boot script ${prefix}${script}; run boot_a_script; echo SCRIPT FAILED: continuing...; fi; done
+scan_dev_for_boot=echo Scanning ${devtype} ${devnum}:${distro_bootpart}...; for prefix in ${boot_prefixes}; do run scan_dev_for_extlinux; run scan_dev_for_scripts; done;run scan_dev_for_efi;
+scan_dev_for_boot_part=part list ${devtype} ${devnum} -bootable devplist; env exists devplist || setenv devplist 1; for distro_bootpart in ${devplist}; do if fstype ${devtype} ${devnum}:${distro_bootpart} bootfstype; then run scan_dev_for_boot; fi; done
+bootcmd_mmc1=setenv devnum 1; run mmc_boot
+bootcmd_mmc0=setenv devnum 0; run mmc_boot
+bootcmd_usb0=setenv devnum 0; run usb_boot
+bootcmd_pxe=run boot_net_usb_start; dhcp; if pxe get; then pxe boot; fi
+bootcmd_dhcp=run boot_net_usb_start; if dhcp ${scriptaddr} ${boot_script_dhcp}; then source ${scriptaddr}; fi;setenv efi_fdtfile ${fdtfile}; setenv efi_old_vci ${bootp_vci};setenv efi_old_arch ${bootp_arch};setenv bootp_vci PXEClient:Arch:00011:UNDI:003000;setenv bootp_arch 0xb;if dhcp ${kernel_addr_r}; then tftpboot ${fdt_addr_r} dtb/${efi_fdtfile};if fdt addr ${fdt_addr_r}; then bootefi ${kernel_addr_r} ${fdt_addr_r}; else bootefi ${kernel_addr_r} ${fdtcontroladdr};fi;fi;setenv bootp_vci ${efi_old_vci};setenv bootp_arch ${efi_old_arch};setenv efi_fdtfile;setenv efi_old_arch;setenv efi_old_vci;
+distro_bootcmd=for target in ${boot_targets}; do run bootcmd_${target}; done
+U-Boot 2017.09-g5be96328-dirty #zd (Mar 01 2023 - 05:34:02 -0800)
+fastbootcmd
+kernel_addr_c
+Warn: No "kernel_addr_c"
+mmc-hs400-1_8v
+PARTUUID=$(ANDROID_VBMETA_PARTUUID)
+root=PARTUUID=$(ANDROID_SYSTEM_PARTUUID)
+$(ANDROID_BOOT_PARTUUID)
+** Invalid partition type "%.32s" (expect "U-Boot")
+kernel_addr_no_low_bl32_r
+kernel_addr_r
+gpt write mmc %x $partitions
+FAILmmc write failure
+Enter U-Boot charging mode
+U-Boot.armv8
+mmc%d is current device
+mmc%d(part %d) is current device
+get mmc type error!
+Forbid to flash mmc 1(sdcard)
+command in your U-Boot project: ./scripts/stacktrace.sh dump.txt %s
+U-Boot EFI: Relocation at %p is out of range (%lx)
+invalid mmc device
+invalid mmc device
+U-Boot 2017.09-g5be96328-dirty #zd
+## U-Boot bootargs: %s
+No valid device tree binary found - please append one to U-Boot binary, use u-boot-dtb.bin or define CONFIG_OF_EMBED. For sandbox, use -d <file.dtb>
+fdt_addr_r
+no mmc device at slot %x
+fdt_addr
+mmc_blk
+%s: Re-init mmc_read_blocks error
+mmc write failed
+mmc erase failed
+mmc fail to send stop cmd
+mmc_rpmb_read request error
+mmc_rpmb_read response error
+vmmc-supply
+mmc dev 1
+rkimgtest mmc 1
+mmc-hs200-1_8v
+emmc
+Use emmc as default boot media
+setenv preboot; mmc dev %x; fastboot usb 0; 
+setenv preboot; ums mmc 0
+boot default, i.e., run 'bootcmd'
+<interface> <dev[:part|;part_name]> <slot> [<kernel_addr>]
+      command defined in the "fastbootcmd" variable will be
+ext4load
+fatload
+mmcinfo
+mmc read addr blk# cnt
+mmc write addr blk# cnt
+mmc erase blk# cnt
+mmc rescan
+mmc part - lists available partition on current mmc device
+mmc dev [dev] [part] - show or set current mmc device [partition]
+mmc list - lists available devices
+mmc hwpartition [args...] - does hardware partitioning
+mmc testsecurestorage - test CA call static TA to store data in security
+mmc testefuse - test CA call static TA,and TA read or write efuse
+mmc rpmb read addr blk# cnt [address of auth-key] - block size is 256 bytes
+mmc rpmb write addr blk# cnt <address of auth-key> - block size is 256 bytes
+mmc rpmb key <address of auth-key> - program the RPMB authentication key.
+mmc rpmb counter - read the value of the write counter
+mmc setdsr <value> - set DSR register value
+<USB_controller> <devtype> <dev[:part]>  e.g. rockusb 0 mmc 0
+<USB_controller> [<devtype>] <dev[:part]>  e.g. ums 0 mmc 0
+    devtype defaults to mmc
+ gpt write mmc 0 $partitions
+ gpt verify mmc 0 $partitions
+ gpt guid mmc 0
+ gpt guid mmc 0 varname
+pmmc
+U-Boot
+mmcsd
+sdmmc
+samsung,exynos-dwmmc
+samsung,exynos-mmc
+Sysmem Error: Failed to reserve sysmem for U-Boot framework
+cpu or emmc was replaced!
+_/dwmmc@fe2b0000
+d/dwmmc@fe2c0000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0_pins
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+[/dwmmc@fe2b0000
+mmc0
+mmc1
+mmc2
+mmc-hs200-1_8v
+FIT Image with ATF/OP-TEE/U-Boot
+U-Boot(64-bit)
+*U-Boot
+U-Boot dtb
+fb_mmc_flash_write
+fb_mmc_erase
+mmc_bread
+mmc_init
+rk3399_emmc_phy_power_on
+rk3399_emmc_set_clock
+bootcmd=boot_fit;boot_android ${devtype} ${devnum};setenv distro_bootpart 3&&run distro_bootcmd;
+fdt_addr_r=0x0a100000
+kernel_addr_no_low_bl32_r=0x00280000
+kernel_addr_r=0x00a80000
+kernel_addr_c=0x04080000
+rkimg_bootdev=if mmc dev 1 && rkimgtest mmc 1; then setenv devtype mmc; setenv devnum 1; echo Boot from SDcard;elif mmc dev 0; then setenv devtype mmc; setenv devnum 0;elif mtd_blk dev 0; then setenv devtype mtd; setenv devnum 0;elif mtd_blk dev 1; then setenv devtype mtd; setenv devnum 1;elif mtd_blk dev 2; then setenv devtype mtd; setenv devnum 2;elif rknand dev 0; then setenv devtype rknand; setenv devnum 0;elif rksfc dev 0; then setenv devtype spinand; setenv devnum 0;elif rksfc dev 1; then setenv devtype spinor; setenv devnum 1;fi; 
+mmc_boot=if mmc dev ${devnum}; then setenv devtype mmc; run scan_dev_for_boot_part; fi
+boot_efi_binary=load ${devtype} ${devnum}:${distro_bootpart} ${kernel_addr_r} efi/boot/bootaa64.efi; if fdt addr ${fdt_addr_r}; then bootefi ${kernel_addr_r} ${fdt_addr_r};else bootefi ${kernel_addr_r} ${fdtcontroladdr};fi
+load_efi_dtb=load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${prefix}${efi_fdtfile}
+scan_dev_for_efi=setenv efi_fdtfile ${fdtfile}; for prefix in ${efi_dtb_prefixes}; do if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}${efi_fdtfile}; then run load_efi_dtb; fi;done;if test -e ${devtype} ${devnum}:${distro_bootpart} efi/boot/bootaa64.efi; then echo Found EFI removable media binary efi/boot/bootaa64.efi; run boot_efi_binary; echo EFI LOAD FAILED: continuing...; fi; setenv efi_fdtfile
+boot_scripts=boot.scr.uimg boot.scr
+boot_script_dhcp=boot.scr.uimg
+boot_targets=mmc1 mmc0 usb0 pxe dhcp 
+boot_extlinux=sysboot ${devtype} ${devnum}:${distro_bootpart} any ${scriptaddr} ${prefix}extlinux/extlinux.conf
+scan_dev_for_extlinux=if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}extlinux/extlinux.conf; then echo Found ${prefix}extlinux/extlinux.conf; run boot_extlinux; echo SCRIPT FAILED: continuing...; fi
+boot_a_script=load ${devtype} ${devnum}:${distro_bootpart} ${scriptaddr} ${prefix}${script}; source ${scriptaddr}
+scan_dev_for_scripts=for script in ${boot_scripts}; do if test -e ${devtype} ${devnum}:${distro_bootpart} ${prefix}${script}; then echo Found U-Boot script ${prefix}${script}; run boot_a_script; echo SCRIPT FAILED: continuing...; fi; done
+scan_dev_for_boot=echo Scanning ${devtype} ${devnum}:${distro_bootpart}...; for prefix in ${boot_prefixes}; do run scan_dev_for_extlinux; run scan_dev_for_scripts; done;run scan_dev_for_efi;
+scan_dev_for_boot_part=part list ${devtype} ${devnum} -bootable devplist; env exists devplist || setenv devplist 1; for distro_bootpart in ${devplist}; do if fstype ${devtype} ${devnum}:${distro_bootpart} bootfstype; then run scan_dev_for_boot; fi; done
+bootcmd_mmc1=setenv devnum 1; run mmc_boot
+bootcmd_mmc0=setenv devnum 0; run mmc_boot
+bootcmd_usb0=setenv devnum 0; run usb_boot
+bootcmd_pxe=run boot_net_usb_start; dhcp; if pxe get; then pxe boot; fi
+bootcmd_dhcp=run boot_net_usb_start; if dhcp ${scriptaddr} ${boot_script_dhcp}; then source ${scriptaddr}; fi;setenv efi_fdtfile ${fdtfile}; setenv efi_old_vci ${bootp_vci};setenv efi_old_arch ${bootp_arch};setenv bootp_vci PXEClient:Arch:00011:UNDI:003000;setenv bootp_arch 0xb;if dhcp ${kernel_addr_r}; then tftpboot ${fdt_addr_r} dtb/${efi_fdtfile};if fdt addr ${fdt_addr_r}; then bootefi ${kernel_addr_r} ${fdt_addr_r}; else bootefi ${kernel_addr_r} ${fdtcontroladdr};fi;fi;setenv bootp_vci ${efi_old_vci};setenv bootp_arch ${efi_old_arch};setenv efi_fdtfile;setenv efi_old_arch;setenv efi_old_vci;
+distro_bootcmd=for target in ${boot_targets}; do run bootcmd_${target}; done
+U-Boot 2017.09-g5be96328-dirty #zd (Mar 01 2023 - 05:34:02 -0800)
+fastbootcmd
+kernel_addr_c
+Warn: No "kernel_addr_c"
+mmc-hs400-1_8v
+PARTUUID=$(ANDROID_VBMETA_PARTUUID)
+root=PARTUUID=$(ANDROID_SYSTEM_PARTUUID)
+$(ANDROID_BOOT_PARTUUID)
+** Invalid partition type "%.32s" (expect "U-Boot")
+kernel_addr_no_low_bl32_r
+kernel_addr_r
+gpt write mmc %x $partitions
+FAILmmc write failure
+Enter U-Boot charging mode
+U-Boot.armv8
+mmc%d is current device
+mmc%d(part %d) is current device
+get mmc type error!
+Forbid to flash mmc 1(sdcard)
+command in your U-Boot project: ./scripts/stacktrace.sh dump.txt %s
+U-Boot EFI: Relocation at %p is out of range (%lx)
+invalid mmc device
+invalid mmc device
+U-Boot 2017.09-g5be96328-dirty #zd
+## U-Boot bootargs: %s
+No valid device tree binary found - please append one to U-Boot binary, use u-boot-dtb.bin or define CONFIG_OF_EMBED. For sandbox, use -d <file.dtb>
+fdt_addr_r
+no mmc device at slot %x
+fdt_addr
+mmc_blk
+%s: Re-init mmc_read_blocks error
+mmc write failed
+mmc erase failed
+mmc fail to send stop cmd
+mmc_rpmb_read request error
+mmc_rpmb_read response error
+vmmc-supply
+mmc dev 1
+rkimgtest mmc 1
+mmc-hs200-1_8v
+emmc
+Use emmc as default boot media
+setenv preboot; mmc dev %x; fastboot usb 0; 
+setenv preboot; ums mmc 0
+boot default, i.e., run 'bootcmd'
+<interface> <dev[:part|;part_name]> <slot> [<kernel_addr>]
+      command defined in the "fastbootcmd" variable will be
+ext4load
+fatload
+mmcinfo
+mmc read addr blk# cnt
+mmc write addr blk# cnt
+mmc erase blk# cnt
+mmc rescan
+mmc part - lists available partition on current mmc device
+mmc dev [dev] [part] - show or set current mmc device [partition]
+mmc list - lists available devices
+mmc hwpartition [args...] - does hardware partitioning
+mmc testsecurestorage - test CA call static TA to store data in security
+mmc testefuse - test CA call static TA,and TA read or write efuse
+mmc rpmb read addr blk# cnt [address of auth-key] - block size is 256 bytes
+mmc rpmb write addr blk# cnt <address of auth-key> - block size is 256 bytes
+mmc rpmb key <address of auth-key> - program the RPMB authentication key.
+mmc rpmb counter - read the value of the write counter
+mmc setdsr <value> - set DSR register value
+<USB_controller> <devtype> <dev[:part]>  e.g. rockusb 0 mmc 0
+<USB_controller> [<devtype>] <dev[:part]>  e.g. ums 0 mmc 0
+    devtype defaults to mmc
+ gpt write mmc 0 $partitions
+ gpt verify mmc 0 $partitions
+ gpt guid mmc 0
+ gpt guid mmc 0 varname
+pmmc
+U-Boot
+mmcsd
+sdmmc
+samsung,exynos-dwmmc
+samsung,exynos-mmc
+Sysmem Error: Failed to reserve sysmem for U-Boot framework
+cpu or emmc was replaced!
+_/dwmmc@fe2b0000
+d/dwmmc@fe2c0000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0_pins
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+[/dwmmc@fe2b0000
+mmc0
+mmc1
+mmc2
+mmc-hs200-1_8v
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+/dwmmc@fe000000
+dwmmc@fe000000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+sdmmc1
+sdmmc1-bus4
+sdmmc1-clk
+sdmmc1-cmd
+sdmmc2
+sdmmc2m0-bus4
+sdmmc2m0-clk
+sdmmc2m0-cmd
+Uearlycon=uart8250,mmio32,0xfe660000 console=ttyUSB0,1500000 root=PARTUUID=614e0000-0000 rw rootwait
+mmc-pwrseq-simple
+'P/dwmmc@fe000000
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+-j/pinctrl/sdmmc0/sdmmc0-bus4
+-v/pinctrl/sdmmc0/sdmmc0-clk
+/pinctrl/sdmmc0/sdmmc0-cmd
+/pinctrl/sdmmc0/sdmmc0-det
+/pinctrl/sdmmc1/sdmmc1-bus4
+/pinctrl/sdmmc1/sdmmc1-clk
+/pinctrl/sdmmc1/sdmmc1-cmd
+/pinctrl/sdmmc2/sdmmc2m0-bus4
+/pinctrl/sdmmc2/sdmmc2m0-clk
+/pinctrl/sdmmc2/sdmmc2m0-cmd
+mmc0
+mmc1
+mmc2
+mmc3
+mmc-pwrseq
+cap-mmc-highspeed
+vqmmc-supply
+supports-emmc
+sdmmc2
+sdmmc0
+sdmmc1
+sdmmc0_bus4
+sdmmc0_clk
+sdmmc0_cmd
+sdmmc0_det
+sdmmc1_bus4
+sdmmc1_clk
+sdmmc1_cmd
+sdmmc2m0_bus4
+sdmmc2m0_clk
+sdmmc2m0_cmd
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+/dwmmc@fe000000
+dwmmc@fe000000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+sdmmc1
+sdmmc1-bus4
+sdmmc1-clk
+sdmmc1-cmd
+sdmmc2
+sdmmc2m0-bus4
+sdmmc2m0-clk
+sdmmc2m0-cmd
+Uearlycon=uart8250,mmio32,0xfe660000 console=ttyUSB0,1500000 root=PARTUUID=614e0000-0000 rw rootwait
+mmc-pwrseq-simple
+'P/dwmmc@fe000000
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+-j/pinctrl/sdmmc0/sdmmc0-bus4
+-v/pinctrl/sdmmc0/sdmmc0-clk
+/pinctrl/sdmmc0/sdmmc0-cmd
+/pinctrl/sdmmc0/sdmmc0-det
+/pinctrl/sdmmc1/sdmmc1-bus4
+/pinctrl/sdmmc1/sdmmc1-clk
+/pinctrl/sdmmc1/sdmmc1-cmd
+/pinctrl/sdmmc2/sdmmc2m0-bus4
+/pinctrl/sdmmc2/sdmmc2m0-clk
+/pinctrl/sdmmc2/sdmmc2m0-cmd
+mmc0
+mmc1
+mmc2
+mmc3
+mmc-pwrseq
+cap-mmc-highspeed
+vqmmc-supply
+supports-emmc
+sdmmc2
+sdmmc0
+sdmmc1
+sdmmc0_bus4
+sdmmc0_clk
+sdmmc0_cmd
+sdmmc0_det
+sdmmc1_bus4
+sdmmc1_clk
+sdmmc1_cmd
+sdmmc2m0_bus4
+sdmmc2m0_clk
+sdmmc2m0_cmd
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+/dwmmc@fe000000
+dwmmc@fe000000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+sdmmc1
+sdmmc1-bus4
+sdmmc1-clk
+sdmmc1-cmd
+sdmmc2
+sdmmc2m0-bus4
+sdmmc2m0-clk
+sdmmc2m0-cmd
+Qearlycon=uart8250,mmio32,0xfe660000 console=ttyUSB0,1500000 root=PARTUUID=614e0000-0000 rw rootwait
+mmc-pwrseq-simple
+'`/dwmmc@fe000000
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+-z/pinctrl/sdmmc0/sdmmc0-bus4
+/pinctrl/sdmmc0/sdmmc0-clk
+/pinctrl/sdmmc0/sdmmc0-cmd
+/pinctrl/sdmmc0/sdmmc0-det
+/pinctrl/sdmmc1/sdmmc1-bus4
+/pinctrl/sdmmc1/sdmmc1-clk
+/pinctrl/sdmmc1/sdmmc1-cmd
+/pinctrl/sdmmc2/sdmmc2m0-bus4
+/pinctrl/sdmmc2/sdmmc2m0-clk
+/pinctrl/sdmmc2/sdmmc2m0-cmd
+mmc0
+mmc1
+mmc2
+mmc3
+mmc-pwrseq
+cap-mmc-highspeed
+vqmmc-supply
+supports-emmc
+sdmmc2
+sdmmc0
+sdmmc1
+sdmmc0_bus4
+sdmmc0_clk
+sdmmc0_cmd
+sdmmc0_det
+sdmmc1_bus4
+sdmmc1_clk
+sdmmc1_cmd
+sdmmc2m0_bus4
+sdmmc2m0_clk
+sdmmc2m0_cmd
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+/dwmmc@fe000000
+dwmmc@fe000000
+dwmmc@fe2b0000
+dwmmc@fe2c0000
+sdmmc0
+sdmmc0-bus4
+sdmmc0-clk
+sdmmc0-cmd
+sdmmc0-det
+sdmmc1
+sdmmc1-bus4
+sdmmc1-clk
+sdmmc1-cmd
+sdmmc2
+sdmmc2m0-bus4
+sdmmc2m0-clk
+sdmmc2m0-cmd
+Uearlycon=uart8250,mmio32,0xfe660000 console=ttyUSB0,1500000 root=PARTUUID=614e0000-0000 rw rootwait
+mmc-pwrseq-simple
+'P/dwmmc@fe000000
+/dwmmc@fe2b0000
+/dwmmc@fe2c0000
+-j/pinctrl/sdmmc0/sdmmc0-bus4
+-v/pinctrl/sdmmc0/sdmmc0-clk
+/pinctrl/sdmmc0/sdmmc0-cmd
+/pinctrl/sdmmc0/sdmmc0-det
+/pinctrl/sdmmc1/sdmmc1-bus4
+/pinctrl/sdmmc1/sdmmc1-clk
+/pinctrl/sdmmc1/sdmmc1-cmd
+/pinctrl/sdmmc2/sdmmc2m0-bus4
+/pinctrl/sdmmc2/sdmmc2m0-clk
+/pinctrl/sdmmc2/sdmmc2m0-cmd
+mmc0
+mmc1
+mmc2
+mmc3
+mmc-pwrseq
+cap-mmc-highspeed
+vqmmc-supply
+supports-emmc
+sdmmc2
+sdmmc0
+sdmmc1
+sdmmc0_bus4
+sdmmc0_clk
+sdmmc0_cmd
+sdmmc0_det
+sdmmc1_bus4
+sdmmc1_clk
+sdmmc1_cmd
+sdmmc2m0_bus4
+sdmmc2m0_clk
+sdmmc2m0_cmd

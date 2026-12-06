@@ -1,0 +1,70 @@
+/mnt/p1:
+total 16416
+drwxr-xr-x 5 root root     4096 Jan  1  1970 .
+drwxr-xr-x 3 root root     4096 Dec  6 23:22 ..
+-rwxr-xr-x 1 root root      512 Apr  3  2023 anbernic-boot.conf
+-rwxr-xr-x 1 root root     1889 Apr  3  2023 asound.state
+-rwxr-xr-x 1 root root      636 Apr  3  2023 asoundrc
+drwxr-xr-x 3 root root     4096 Apr  3  2023 boot
+-rwxr-xr-x 1 root root        0 Apr  3  2023 bootb
+drwxr-xr-x 2 root root     4096 Apr  3  2023 extlinux
+drwxr-xr-x 3 root root     4096 Apr  3  2023 tools
+-rwxr-xr-x 1 root root 16777216 Apr  3  2023 uboot.img
+
+/mnt/p1/boot:
+total 2397320
+drwxr-xr-x 3 root root       4096 Apr  3  2023 .
+drwxr-xr-x 5 root root       4096 Jan  1  1970 ..
+-rwxr-xr-x 1 root root 2429120512 Apr  3  2023 anbernic
+drwxr-xr-x 2 root root       4096 Apr  3  2023 dtb
+-rwxr-xr-x 1 root root     418781 Apr  3  2023 initrd.gz
+-rwxr-xr-x 1 root root   25171976 Apr  3  2023 linux
+-rwxr-xr-x 1 root root     125175 Apr  3  2023 rk3566.dtb
+
+/mnt/p1/boot/dtb:
+total 380
+drwxr-xr-x 2 root root   4096 Apr  3  2023 .
+drwxr-xr-x 3 root root   4096 Apr  3  2023 ..
+-rwxr-xr-x 1 root root 125187 Apr  3  2023 rk3566-rg353m.dtb
+-rwxr-xr-x 1 root root 125187 Apr  3  2023 rk3566-rg353p.dtb
+-rwxr-xr-x 1 root root 125223 Apr  3  2023 rk3566-rg353v.dtb
+
+/mnt/p1/extlinux:
+total 12
+drwxr-xr-x 2 root root 4096 Apr  3  2023 .
+drwxr-xr-x 5 root root 4096 Jan  1  1970 ..
+-rwxr-xr-x 1 root root  199 Apr  3  2023 extlinux.conf
+
+/mnt/p1/tools:
+total 12
+drwxr-xr-x 3 root root 4096 Apr  3  2023 .
+drwxr-xr-x 5 root root 4096 Jan  1  1970 ..
+drwxr-xr-x 4 root root 4096 Apr  3  2023 btrfs_on_windows
+
+/mnt/p1/tools/btrfs_on_windows:
+total 40
+drwxr-xr-x 4 root root  4096 Apr  3  2023 .
+drwxr-xr-x 3 root root  4096 Apr  3  2023 ..
+-rwxr-xr-x 1 root root 15226 Apr  3  2023 btrfs.cat
+-rwxr-xr-x 1 root root  2830 Apr  3  2023 btrfs.inf
+-rwxr-xr-x 1 root root  1117 Apr  3  2023 readme.txt
+drwxr-xr-x 2 root root  4096 Apr  3  2023 x64
+drwxr-xr-x 2 root root  4096 Apr  3  2023 x86
+
+/mnt/p1/tools/btrfs_on_windows/x64:
+total 3932
+drwxr-xr-x 2 root root    4096 Apr  3  2023 .
+drwxr-xr-x 4 root root    4096 Apr  3  2023 ..
+-rwxr-xr-x 1 root root 1136040 Apr  3  2023 btrfs.sys
+-rwxr-xr-x 1 root root  582960 Apr  3  2023 mkbtrfs.exe
+-rwxr-xr-x 1 root root 1677368 Apr  3  2023 shellbtrfs.dll
+-rwxr-xr-x 1 root root  612336 Apr  3  2023 ubtrfs.dll
+
+/mnt/p1/tools/btrfs_on_windows/x86:
+total 3272
+drwxr-xr-x 2 root root    4096 Apr  3  2023 .
+drwxr-xr-x 4 root root    4096 Apr  3  2023 ..
+-rwxr-xr-x 1 root root 1051080 Apr  3  2023 btrfs.sys
+-rwxr-xr-x 1 root root  447464 Apr  3  2023 mkbtrfs.exe
+-rwxr-xr-x 1 root root 1337432 Apr  3  2023 shellbtrfs.dll
+-rwxr-xr-x 1 root root  495880 Apr  3  2023 ubtrfs.dll
