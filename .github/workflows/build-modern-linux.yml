@@ -1,0 +1,187 @@
+name: Build Modern Debian 13 ARM64 OS for RG353P
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_version:
+        description: 'Mainline Linux LTS kernel version'
+        required: true
+        default: '6.12.19'
+      debian_suite:
+        description: 'Debian release suite (trixie = Debian 13)'
+        required: true
+        default: 'trixie'
+      image_size_mb:
+        description: 'Total disk image size in MB (minimum 3584)'
+        required: true
+        default: '4096'
+
+permissions:
+  contents: read
+
+jobs:
+  build-os:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install cross-compile, mmdebstrap, and image tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu bc bison flex \
+            libssl-dev libelf-dev dwarves cpio kmod u-boot-tools \
+            device-tree-compiler mmdebstrap qemu-user-static \
+            dosfstools e2fsprogs parted fdisk util-linux xz-utils curl
+
+      - name: Cache compiled ARM64 kernel and modules
+        id: kernel-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/kernel_out
+          key: rg353p-kernel-${{ github.event.inputs.kernel_version }}-${{ hashFiles('patches/enable-rg353p-touchscreen.sh') }}
+
+      - name: Download, patch, and compile Mainline Linux ARM64 kernel
+        if: steps.kernel-cache.outputs.cache-hit != 'true'
+        run: |
+          KVER="${{ github.event.inputs.kernel_version }}"
+          KSRC="${{ runner.temp }}/linux-${KVER}"
+          KOUT="${{ runner.temp }}/kernel_out"
+          mkdir -p "$KOUT/modules"
+
+          curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-${KVER}.tar.xz" | tar -xJ -C "${{ runner.temp }}"
+
+          # Enable RG353P touchscreen nodes (Goodix GT911 + Hynitron CST340) in mainline RK3566 DTS
+          ./patches/enable-rg353p-touchscreen.sh "${KSRC}/arch/arm64/boot/dts/rockchip/rk3566-anbernic-rg353p.dts"
+
+          cd "$KSRC"
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
+
+          # Enable required RG353P hardware drivers (Panfrost GPU, DSI panel, Touchscreens, RK817 Audio/PMIC, Gamepad, Wi-Fi/BT)
+          ./scripts/config --enable DRM_PANFROST \
+                           --enable DRM_PANEL_ELIDA_KD35T133 \
+                           --enable DRM_ROCKCHIP \
+                           --enable ROCKCHIP_DW_MIPI_DSI \
+                           --enable INPUT_TOUCHSCREEN \
+                           --module TOUCHSCREEN_GOODIX \
+                           --module TOUCHSCREEN_HYNITRON_CSTXXX \
+                           --enable MFD_RK8XX_I2C \
+                           --enable SND_SOC_RK817 \
+                           --enable CHARGER_RK817 \
+                           --enable BATTERY_RK817 \
+                           --enable JOYSTICK_ADC \
+                           --enable KEYBOARD_GPIO \
+                           --enable KEYBOARD_ADC \
+                           --module RTW88 \
+                           --module RTW88_8821CS \
+                           --module BT_HCIUART \
+                           --module BT_HCIUART_RTL \
+                           --enable OVERLAY_FS \
+                           --enable SQUASHFS
+
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          make -j"$(nproc)" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image dtbs modules
+
+          cp arch/arm64/boot/Image "$KOUT/Image"
+          cp arch/arm64/boot/dts/rockchip/rk3566-anbernic-rg353p.dtb "$KOUT/rk3566-rg353p.dtb"
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH="$KOUT/modules" modules_install
+
+      - name: Build Debian ${{ github.event.inputs.debian_suite }} ARM64 rootfs with mmdebstrap
+        run: |
+          ROOTFS_DIR="${{ runner.temp }}/rootfs"
+          mkdir -p "$ROOTFS_DIR"
+
+          sudo mmdebstrap \
+            --architectures=arm64 \
+            --variant=minbase \
+            --include="systemd,systemd-sysv,udev,dbus,kmod,iproute2,iw,wpasupplicant,network-manager,bluez,openssh-server,sudo,locales,ca-certificates,curl,alsa-utils,pipewire,pipewire-audio,wireplumber,libgl1-mesa-dri,libgles2,mesa-vulkan-drivers,libsdl2-2.0-0,libinput-tools,evtest,parted,e2fsprogs,htop,nano,bash-completion" \
+            "${{ github.event.inputs.debian_suite }}" \
+            "$ROOTFS_DIR"
+
+          # Copy compiled kernel modules into rootfs
+          sudo cp -a "${{ runner.temp }}/kernel_out/modules/lib/modules" "$ROOTFS_DIR/lib/"
+
+          # Copy RG353P audio, udev touchscreen/gamepad rules, and basic system configs
+          sudo cp -a rootfs-overlay/* "$ROOTFS_DIR/"
+
+          # Configure hostname, fstab, default user (rg353p / rg353p), and SSH
+          echo "rg353p" | sudo tee "$ROOTFS_DIR/etc/hostname" >/dev/null
+          cat << 'FSTAB' | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
+LABEL=ROOTFS    /       ext4    defaults,noatime,commit=60  0 1
+LABEL=ANBERNIC  /boot   vfat    defaults,utf8,umask=000     0 2
+FSTAB
+
+          sudo chroot "$ROOTFS_DIR" /bin/bash -c "
+            useradd -m -s /bin/bash -G sudo,video,audio,input,render rg353p
+            echo 'rg353p:rg353p' | chpasswd
+            echo 'root:root' | chpasswd
+            systemctl enable NetworkManager ssh bluetooth alsa-restore
+          "
+
+      - name: Assemble bootable RG353P disk image (Stock Anbernic Protocol)
+        run: |
+          IMG_PATH="${{ runner.temp }}/rg353p-debian-${{ github.event.inputs.debian_suite }}-arm64.img"
+          IMG_MB="${{ github.event.inputs.image_size_mb }}"
+
+          # 1. Allocate sparse raw disk image
+          truncate -s "${IMG_MB}M" "$IMG_PATH"
+
+          # 2. Create exact msdos MBR partition layout matching Anbernic stock protocol:
+          #    - Sectors 0..32767: Unpartitioned raw bootloader space (16MB)
+          #    - Partition 1 (ANBERNIC): FAT32, 512MB, starts at sector 32768, flagged boot + lba
+          #    - Partition 2 (ROOTFS):   ext4, remaining space, starts at sector 1081344
+          parted -s "$IMG_PATH" mklabel msdos
+          parted -s "$IMG_PATH" mkpart primary fat32 32768s 1081343s
+          parted -s "$IMG_PATH" set 1 boot on
+          parted -s "$IMG_PATH" set 1 lba on
+          parted -s "$IMG_PATH" mkpart primary ext4 1081344s 100%
+
+          # 3. Write verified stock Rockchip SPL + U-Boot + Trust sectors (64..32767)
+          dd if=extracted_files/uboot_raw_16mb.bin of="$IMG_PATH" bs=512 skip=64 seek=64 conv=notrunc status=none
+
+          # 4. Format & populate partitions via loop device
+          LOOP_DEV=$(sudo losetup -fP --show "$IMG_PATH")
+          sudo mkfs.vfat -F 32 -n "ANBERNIC" "${LOOP_DEV}p1"
+          sudo mkfs.ext4 -F -L "ROOTFS" "${LOOP_DEV}p2"
+
+          # Populate Partition 1 (BOOT) using exact stock paths (/boot/linux, /boot/dtb/rk3566-rg353p.dtb, /extlinux/extlinux.conf)
+          MNT_BOOT="${{ runner.temp }}/mnt_boot"
+          MNT_ROOT="${{ runner.temp }}/mnt_root"
+          mkdir -p "$MNT_BOOT" "$MNT_ROOT"
+
+          sudo mount "${LOOP_DEV}p1" "$MNT_BOOT"
+          sudo mkdir -p "$MNT_BOOT/boot/dtb" "$MNT_BOOT/extlinux"
+          sudo cp "${{ runner.temp }}/kernel_out/Image" "$MNT_BOOT/boot/linux"
+          sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/dtb/rk3566-rg353p.dtb"
+          sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/rk3566.dtb"
+
+          cat << 'EXTLINUX' | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
+LABEL debian.linux
+  LINUX /boot/linux
+  FDT /boot/dtb/rk3566-rg353p.dtb
+  APPEND root=LABEL=ROOTFS rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0 quiet
+EXTLINUX
+
+          # Populate Partition 2 (ROOTFS)
+          sudo mount "${LOOP_DEV}p2" "$MNT_ROOT"
+          sudo cp -a "${{ runner.temp }}/rootfs/." "$MNT_ROOT/"
+
+          sync
+          sudo umount "$MNT_BOOT" "$MNT_ROOT"
+          sudo losetup -d "$LOOP_DEV"
+
+          # Verify partition layout & Rockchip SPL signature before compressing
+          fdisk -l "$IMG_PATH"
+          dd if="$IMG_PATH" bs=512 skip=64 count=1 status=none | hexdump -C | head -n 2
+
+          # Compress final flashable image
+          xz -T0 -6 "$IMG_PATH"
+          ls -lh "${IMG_PATH}.xz"
+
+      - name: Upload flashable RG353P Debian image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rg353p-debian-${{ github.event.inputs.debian_suite }}-arm64
+          path: ${{ runner.temp }}/rg353p-debian-${{ github.event.inputs.debian_suite }}-arm64.img.xz
+          retention-days: 14

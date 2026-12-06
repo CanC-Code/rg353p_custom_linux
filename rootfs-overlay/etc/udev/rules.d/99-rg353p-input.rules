@@ -1,0 +1,5 @@
+# Ensure Goodix and Hynitron touchscreens are tagged as ID_INPUT_TOUCHSCREEN for libinput & SDL2 KMSDRM
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*Goodix*|*gt9*|*Hynitron*|*hyn*|*cst*", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", MODE="0666"
+
+# Grant direct evdev access for RG353P gamepad & ADC joysticks
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*Anbernic*|*retrogame*|*gpio-keys*|*adc-joystick*", ENV{ID_INPUT_JOYSTICK}="1", MODE="0666"
