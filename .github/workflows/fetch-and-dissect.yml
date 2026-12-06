@@ -30,32 +30,31 @@ jobs:
 
       - name: Download stock archive from Google Drive (one-time)
         run: |
-          mkdir -p /tmp/gdrive_dl
-          cd /tmp/gdrive_dl
-          gdown --fuzzy "${{ github.event.inputs.gdrive_file_url }}"
-          ls -lhR /tmp/gdrive_dl
+          mkdir -p "${{ runner.temp }}/gdrive_dl"
+          cd "${{ runner.temp }}/gdrive_dl"
+          gdown "${{ github.event.inputs.gdrive_file_url }}"
+          ls -lhR "${{ runner.temp }}/gdrive_dl"
 
       - name: Unpack stock image
         id: unpack
         run: |
-          mkdir -p /tmp/unpacked
-          ARCHIVE=$(find /tmp/gdrive_dl -type f | head -n 1)
+          mkdir -p "${{ runner.temp }}/unpacked"
+          ARCHIVE=$(find "${{ runner.temp }}/gdrive_dl" -type f | head -n 1)
           echo "Downloaded file: $ARCHIVE"
 
-          # Detect archive type by magic bytes/extension
           FILE_INFO=$(file -b "$ARCHIVE")
           echo "File type: $FILE_INFO"
 
           case "$FILE_INFO" in
-            *7-zip*) 7z x "$ARCHIVE" -o/tmp/unpacked ;;
-            *Zip*)   unzip -q "$ARCHIVE" -d /tmp/unpacked ;;
-            *XZ*)    cp "$ARCHIVE" /tmp/unpacked/image.img.xz && unxz /tmp/unpacked/image.img.xz ;;
-            *gzip*)  cp "$ARCHIVE" /tmp/unpacked/image.img.gz && gunzip /tmp/unpacked/image.img.gz ;;
-            *)       cp "$ARCHIVE" /tmp/unpacked/image.img ;;
+            *7-zip*) 7z x "$ARCHIVE" -o"${{ runner.temp }}/unpacked" ;;
+            *Zip*)   unzip -q "$ARCHIVE" -d "${{ runner.temp }}/unpacked" ;;
+            *XZ*)    cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img.xz" && unxz "${{ runner.temp }}/unpacked/image.img.xz" ;;
+            *gzip*)  cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img.gz" && gunzip "${{ runner.temp }}/unpacked/image.img.gz" ;;
+            *)       cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img" ;;
           esac
 
-          IMG_PATH=$(find /tmp/unpacked -type f -iname "*.img" | head -n 1)
-          [ -z "$IMG_PATH" ] && IMG_PATH=$(find /tmp/unpacked -type f | sort -S | tail -n 1)
+          IMG_PATH=$(find "${{ runner.temp }}/unpacked" -type f -iname "*.img" | head -n 1)
+          [ -z "$IMG_PATH" ] && IMG_PATH=$(find "${{ runner.temp }}/unpacked" -type f | sort -S | tail -n 1)
           echo "Unpacked image: $IMG_PATH"
           ls -lh "$IMG_PATH"
           echo "img_path=$IMG_PATH" >> $GITHUB_OUTPUT
@@ -66,9 +65,9 @@ jobs:
         run: |
           IMG_PATH="${{ steps.unpack.outputs.img_path }}"
           IMG_NAME=$(basename "$IMG_PATH")
-          xz -T0 -3 -c "$IMG_PATH" > "/tmp/${IMG_NAME}.xz"
+          xz -T0 -3 -c "$IMG_PATH" > "${{ runner.temp }}/${IMG_NAME}.xz"
           gh release delete "${{ github.event.inputs.release_tag }}" --yes || true
-          gh release create "${{ github.event.inputs.release_tag }}" "/tmp/${IMG_NAME}.xz" \
+          gh release create "${{ github.event.inputs.release_tag }}" "${{ runner.temp }}/${IMG_NAME}.xz" \
             --title "Stock RG353P Linux Base (${IMG_NAME})" \
             --notes "Cached one-time extraction from Anbernic RG353P Linux archive."
 
