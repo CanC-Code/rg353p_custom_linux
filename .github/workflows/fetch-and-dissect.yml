@@ -3,10 +3,10 @@ name: Fetch and Dissect Stock RG353P Linux
 on:
   workflow_dispatch:
     inputs:
-      gdrive_folder_id:
-        description: 'Anbernic RG353-Linux Google Drive Folder ID'
+      gdrive_file_url:
+        description: 'Direct Google Drive file URL for stock RG353P Linux archive'
         required: true
-        default: '1qVCN_xsQGrvtZzhClBltbslQ86f8Yrji'
+        default: 'https://drive.google.com/file/d/1iRVoioHp5y1OO098IG8Q5s1zi2SV83SI/view?usp=drivesdk'
       release_tag:
         description: 'GitHub Release tag to cache the raw stock image'
         required: true
@@ -26,30 +26,36 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y p7zip-full unzip parted fdisk util-linux device-tree-compiler python3-pip
-          pip3 install --quiet gdown
+          pip3 install --quiet --upgrade gdown
 
       - name: Download stock archive from Google Drive (one-time)
         run: |
           mkdir -p /tmp/gdrive_dl
-          gdown --folder "https://drive.google.com/drive/folders/${{ github.event.inputs.gdrive_folder_id }}" -O /tmp/gdrive_dl --remaining-ok
+          cd /tmp/gdrive_dl
+          gdown --fuzzy "${{ github.event.inputs.gdrive_file_url }}"
           ls -lhR /tmp/gdrive_dl
 
-      - name: Unpack newest image (prefer 20230403)
+      - name: Unpack stock image
         id: unpack
         run: |
           mkdir -p /tmp/unpacked
-          ARCHIVE=$(find /tmp/gdrive_dl -type f \( -iname "*.7z" -o -iname "*.zip" -o -iname "*.xz" -o -iname "*.gz" -o -iname "*.img" \) | sort | tail -n 1)
-          echo "Selected archive: $ARCHIVE"
+          ARCHIVE=$(find /tmp/gdrive_dl -type f | head -n 1)
+          echo "Downloaded file: $ARCHIVE"
 
-          case "$ARCHIVE" in
-            *.7z)  7z x "$ARCHIVE" -o/tmp/unpacked ;;
-            *.zip) unzip -q "$ARCHIVE" -d /tmp/unpacked ;;
-            *.xz)  cp "$ARCHIVE" /tmp/unpacked/ && unxz /tmp/unpacked/*.xz ;;
-            *.gz)  cp "$ARCHIVE" /tmp/unpacked/ && gunzip /tmp/unpacked/*.gz ;;
-            *.img) cp "$ARCHIVE" /tmp/unpacked/ ;;
+          # Detect archive type by magic bytes/extension
+          FILE_INFO=$(file -b "$ARCHIVE")
+          echo "File type: $FILE_INFO"
+
+          case "$FILE_INFO" in
+            *7-zip*) 7z x "$ARCHIVE" -o/tmp/unpacked ;;
+            *Zip*)   unzip -q "$ARCHIVE" -d /tmp/unpacked ;;
+            *XZ*)    cp "$ARCHIVE" /tmp/unpacked/image.img.xz && unxz /tmp/unpacked/image.img.xz ;;
+            *gzip*)  cp "$ARCHIVE" /tmp/unpacked/image.img.gz && gunzip /tmp/unpacked/image.img.gz ;;
+            *)       cp "$ARCHIVE" /tmp/unpacked/image.img ;;
           esac
 
           IMG_PATH=$(find /tmp/unpacked -type f -iname "*.img" | head -n 1)
+          [ -z "$IMG_PATH" ] && IMG_PATH=$(find /tmp/unpacked -type f | sort -S | tail -n 1)
           echo "Unpacked image: $IMG_PATH"
           ls -lh "$IMG_PATH"
           echo "img_path=$IMG_PATH" >> $GITHUB_OUTPUT
@@ -64,7 +70,7 @@ jobs:
           gh release delete "${{ github.event.inputs.release_tag }}" --yes || true
           gh release create "${{ github.event.inputs.release_tag }}" "/tmp/${IMG_NAME}.xz" \
             --title "Stock RG353P Linux Base (${IMG_NAME})" \
-            --notes "Cached one-time extraction from Anbernic Google Drive folder ${{ github.event.inputs.gdrive_folder_id }}."
+            --notes "Cached one-time extraction from Anbernic RG353P Linux archive."
 
       - name: Dissect partition table, bootloader, and boot files
         run: |
