@@ -41,7 +41,8 @@ jobs:
         run: |
           mkdir -p "${{ runner.temp }}/unpacked"
           ARCHIVE=$(find "${{ runner.temp }}/gdrive_dl" -type f | head -n 1)
-          echo "Downloaded file: $ARCHIVE"
+          ORIG_NAME=$(basename "$ARCHIVE")
+          echo "Downloaded file: $ARCHIVE ($ORIG_NAME)"
 
           FILE_INFO=$(file -b "$ARCHIVE")
           echo "File type: $FILE_INFO"
@@ -49,33 +50,38 @@ jobs:
           case "$FILE_INFO" in
             *7-zip*) 7z x "$ARCHIVE" -o"${{ runner.temp }}/unpacked" ;;
             *Zip*)   unzip -q "$ARCHIVE" -d "${{ runner.temp }}/unpacked" ;;
-            *XZ*)    cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img.xz" && unxz "${{ runner.temp }}/unpacked/image.img.xz" ;;
-            *gzip*)  cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img.gz" && gunzip "${{ runner.temp }}/unpacked/image.img.gz" ;;
-            *)       cp "$ARCHIVE" "${{ runner.temp }}/unpacked/image.img" ;;
+            *XZ*)    cp "$ARCHIVE" "${{ runner.temp }}/unpacked/${ORIG_NAME%.xz}" && unxz -c "$ARCHIVE" > "${{ runner.temp }}/unpacked/anbernic-rg353-31-20230403.img" ;;
+            *gzip*)  gunzip -c "$ARCHIVE" > "${{ runner.temp }}/unpacked/anbernic-rg353-31-20230403.img" ;;
+            *)       cp "$ARCHIVE" "${{ runner.temp }}/unpacked/anbernic-rg353-31-20230403.img" ;;
           esac
 
           IMG_PATH=$(find "${{ runner.temp }}/unpacked" -type f -iname "*.img" | head -n 1)
-          [ -z "$IMG_PATH" ] && IMG_PATH=$(find "${{ runner.temp }}/unpacked" -type f | sort -S | tail -n 1)
           echo "Unpacked image: $IMG_PATH"
           ls -lh "$IMG_PATH"
           echo "img_path=$IMG_PATH" >> $GITHUB_OUTPUT
 
-      - name: Cache unpacked image to GitHub Release
+      - name: Cache unpacked image to GitHub Release (under 2GB per asset)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           IMG_PATH="${{ steps.unpack.outputs.img_path }}"
           IMG_NAME=$(basename "$IMG_PATH")
-          xz -T0 -3 -c "$IMG_PATH" > "${{ runner.temp }}/${IMG_NAME}.xz"
-          gh release delete "${{ github.event.inputs.release_tag }}" --yes || true
-          gh release create "${{ github.event.inputs.release_tag }}" "${{ runner.temp }}/${IMG_NAME}.xz" \
-            --title "Stock RG353P Linux Base (${IMG_NAME})" \
-            --notes "Cached one-time extraction from Anbernic RG353P Linux archive."
+          STAGE_DIR="${{ runner.temp }}/release_parts"
+          mkdir -p "$STAGE_DIR"
 
-      - name: Dissect partition table, bootloader, and boot files
+          # Compress with xz and split into 1500MB chunks so every part is strictly < 2GB
+          xz -T0 -6 -c "$IMG_PATH" | split -b 1500M - "${STAGE_DIR}/${IMG_NAME}.xz.part-"
+          ls -lh "$STAGE_DIR"
+
+          gh release delete "${{ github.event.inputs.release_tag }}" --yes || true
+          gh release create "${{ github.event.inputs.release_tag }}" "${STAGE_DIR}"/* \
+            --title "Stock RG353P Linux Base (${IMG_NAME})" \
+            --notes "Cached one-time extraction from Anbernic RG353P Linux archive (split <2GB per GitHub Release asset limit). Reassemble with: cat ${IMG_NAME}.xz.part-* | unxz > ${IMG_NAME}"
+
+      - name: Dissect partition table, bootloader, and boot files into extracted_files
         run: |
           IMG_PATH="${{ steps.unpack.outputs.img_path }}"
-          OUT_DIR="vendor/stock-rg353p"
+          OUT_DIR="extracted_files"
           rm -rf "$OUT_DIR"
           mkdir -p "$OUT_DIR/boot_files" "$OUT_DIR/decompiled_dts" "$OUT_DIR/rootfs_hooks"
 
@@ -85,7 +91,7 @@ jobs:
           dd if="$IMG_PATH" of="$OUT_DIR/uboot_raw_16mb.bin" bs=512 count=32768 status=none
 
           # 2. Extract U-Boot environment/bootcmd strings to see exact boot file lookup order
-          strings "$OUT_DIR/uboot_raw_16mb.bin" | grep -E "U-Boot|extlinux|boot\.ini|boot\.scr|bootcmd|mmc|fatload|ext4load|kernel_addr|fdt_addr|distro" > "$OUT_DIR/uboot_bootcmd_strings.txt" || true
+          strings "$OUT_DIR/uboot_raw_16mb.bin" | grep -E "U-Boot|extlinux|boot\.ini|boot\.scr|bootcmd|mmc|fatload|ext4load|kernel_addr|fdt_addr|distro|PARTUUID|LABEL" > "$OUT_DIR/uboot_bootcmd_strings.txt" || true
 
           # 3. Loop-mount partitions and inspect
           LOOP_DEV=$(sudo losetup -fP --show "$IMG_PATH")
@@ -96,7 +102,7 @@ jobs:
           if [ -b "${LOOP_DEV}p1" ]; then
             sudo mkdir -p /mnt/p1
             sudo mount -o ro "${LOOP_DEV}p1" /mnt/p1
-            find /mnt/p1 -maxdepth 4 -ls > "$OUT_DIR/p1_tree.txt"
+            ls -laR /mnt/p1 > "$OUT_DIR/p1_directory_listing.txt"
             sudo cp -r /mnt/p1/* "$OUT_DIR/boot_files/" || true
             sudo chown -R $USER:$USER "$OUT_DIR/boot_files"
             sudo umount /mnt/p1
@@ -108,11 +114,11 @@ jobs:
             dtc -I dtb -O dts -o "$OUT_DIR/decompiled_dts/${base}.dts" "$dtb" 2>/dev/null || true
           done
 
-          # Mount Partition 2 (ROOTFS) if present to grab fstab, init scripts, and Wi-Fi/BT firmware
+          # Mount Partition 2 (ROOTFS) if present to record full directory tree & grab fstab/init/firmware
           if [ -b "${LOOP_DEV}p2" ]; then
             sudo mkdir -p /mnt/p2
             sudo mount -o ro "${LOOP_DEV}p2" /mnt/p2
-            find /mnt/p2 -maxdepth 3 -ls > "$OUT_DIR/p2_tree.txt"
+            sudo ls -laR /mnt/p2 > "$OUT_DIR/p2_directory_listing.txt" || true
             [ -f /mnt/p2/etc/fstab ] && sudo cp /mnt/p2/etc/fstab "$OUT_DIR/rootfs_hooks/"
             [ -d /mnt/p2/etc/init.d ] && sudo cp -r /mnt/p2/etc/init.d "$OUT_DIR/rootfs_hooks/"
             [ -d /mnt/p2/lib/firmware ] && sudo cp -r /mnt/p2/lib/firmware "$OUT_DIR/rootfs_hooks/"
@@ -122,13 +128,16 @@ jobs:
 
           sudo losetup -d "$LOOP_DEV"
 
-          # Remove any file > 90MB from git commit path (cached in Release instead)
+          # Remove any individual file > 90MB from git commit path (cached in Release instead)
           find "$OUT_DIR" -type f -size +90M -print -delete
+
+          # 4. Generate complete recursive directory listing of extracted_files
+          ls -laR "$OUT_DIR" > "$OUT_DIR/directory-listing.txt"
 
       - name: Commit extracted bootloader & boot layout to repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add vendor/stock-rg353p
-          git commit -m "chore: extract stock RG353P bootloader, DTB, and boot layout" || echo "No changes to commit"
+          git add extracted_files
+          git commit -m "chore: extract stock RG353P bootloader, DTB, and directory listings" || echo "No changes to commit"
           git push
