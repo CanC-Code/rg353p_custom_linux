@@ -107,10 +107,7 @@ jobs:
 
           # Configure hostname, fstab, default user (rg353p / rg353p), and SSH
           echo "rg353p" | sudo tee "$ROOTFS_DIR/etc/hostname" >/dev/null
-          cat << 'FSTAB' | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
-LABEL=ROOTFS    /       ext4    defaults,noatime,commit=60  0 1
-LABEL=ANBERNIC  /boot   vfat    defaults,utf8,umask=000     0 2
-FSTAB
+          printf "LABEL=ROOTFS    /       ext4    defaults,noatime,commit=60  0 1\nLABEL=ANBERNIC  /boot   vfat    defaults,utf8,umask=000     0 2\n" | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
 
           sudo chroot "$ROOTFS_DIR" /bin/bash -c "
             useradd -m -s /bin/bash -G sudo,video,audio,input,render rg353p
@@ -156,12 +153,7 @@ FSTAB
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/dtb/rk3566-rg353p.dtb"
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/rk3566.dtb"
 
-          cat << 'EXTLINUX' | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
-LABEL debian.linux
-  LINUX /boot/linux
-  FDT /boot/dtb/rk3566-rg353p.dtb
-  APPEND root=LABEL=ROOTFS rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0 quiet
-EXTLINUX
+          printf "LABEL debian.linux\n  LINUX /boot/linux\n  FDT /boot/dtb/rk3566-rg353p.dtb\n  APPEND root=LABEL=ROOTFS rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0 quiet\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
 
           # Populate Partition 2 (ROOTFS)
           sudo mount "${LOOP_DEV}p2" "$MNT_ROOT"
