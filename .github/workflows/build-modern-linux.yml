@@ -109,7 +109,6 @@ jobs:
           # Configure hostname, fstab, default user (rg353p / rg353p), and SSH
           echo "rg353p" | sudo tee "$ROOTFS_DIR/etc/hostname" >/dev/null
           printf "LABEL=ROOTFS    /            ext4    defaults,noatime,commit=60  0 1\nLABEL=ANBERNIC  /boot        vfat    defaults,utf8,umask=000     0 2\n/dev/mmcblk2p1  /mnt/sdcard  auto    defaults,nofail,x-systemd.automount,x-systemd.device-timeout=2,uid=1000,gid=1000  0 0\n" | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
-          printf "# Line 1: Wi-Fi SSID\n# Line 2: Wi-Fi Password\n" | sudo tee "$MNT_BOOT/wifi.txt" >/dev/null || true
 
           sudo chroot "$ROOTFS_DIR" /bin/bash -c "
             useradd -m -s /bin/bash -G sudo,video,audio,input,render,netdev,bluetooth rg353p

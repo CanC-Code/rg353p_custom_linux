@@ -49,7 +49,7 @@ jobs:
 
           echo "=== 2. EXTLINUX & DECOMPILED DTB TOUCHSCREEN CHECK ==="
           cat "$WORK/boot/extlinux/extlinux.conf"
-          cat "$WORK/boot/wifi.txt"
+          if [ -f "$WORK/boot/wifi.txt" ]; then cat "$WORK/boot/wifi.txt"; else echo "Optional /boot/wifi.txt not present (safe)"; fi
           dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
           grep -n -C 6 -E "goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
 
