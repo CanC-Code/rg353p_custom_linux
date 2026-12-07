@@ -79,7 +79,7 @@ jobs:
           grep -E "compatible = \"anbernic,rg353p\"|elida,kd35t133|rockchip,rk817|arm,mali-bifrost|adc-joystick|goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
           KVER=$(ls "$WORK/root/lib/modules" | head -n 1)
           echo "Installed kernel modules version: $KVER"
-          for mod in panel-elida-kd35t133 panfrost rk817_charger snd_soc_rk817 goodix_ts rtw88_8821cs; do
+          for mod in panel-elida-kd35t133 panfrost rk817_charger snd-soc-rk817 goodix rtw88_8821cs; do
             find "$WORK/root/lib/modules/$KVER" -name "*${mod}*" | grep -q . \
               || grep -q "${mod}" "$WORK/root/lib/modules/$KVER/modules.builtin" \
               || { echo "MISSING DRIVER: $mod"; exit 1; }
