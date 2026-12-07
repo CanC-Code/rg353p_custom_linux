@@ -159,6 +159,7 @@ jobs:
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/rk3566.dtb"
 
           printf "LABEL debian.linux\n  LINUX /boot/linux\n  FDT /boot/dtb/rk3566-rg353p.dtb\n  APPEND root=LABEL=ROOTFS rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0 quiet\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
+          printf "# Line 1: Wi-Fi SSID\n# Line 2: Wi-Fi Password\n" | sudo tee "$MNT_BOOT/wifi.txt" >/dev/null
 
           # Populate Partition 2 (ROOTFS)
           sudo mount "${LOOP_DEV}p2" "$MNT_ROOT"
