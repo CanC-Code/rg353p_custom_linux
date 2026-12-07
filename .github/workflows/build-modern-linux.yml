@@ -75,6 +75,9 @@ jobs:
                            --enable KEYBOARD_ADC \
                            --module RTW88 \
                            --module RTW88_8821CS \
+                           --enable ZRAM \
+                           --enable ZRAM_BACKEND_ZSTD \
+                           --set-str ZRAM_DEF_COMP "zstd" \
                            --module BT_HCIUART \
                            --module BT_HCIUART_RTL \
                            --enable OVERLAY_FS \
