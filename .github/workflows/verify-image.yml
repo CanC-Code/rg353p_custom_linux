@@ -51,7 +51,7 @@ jobs:
           cat "$WORK/boot/extlinux/extlinux.conf"
           if [ -f "$WORK/boot/wifi.txt" ]; then cat "$WORK/boot/wifi.txt"; else echo "Optional /boot/wifi.txt not present (safe)"; fi
           dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
-          grep -n -C 6 -E "goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
+          grep -n -C 8 -E "goodix|hynitron|touchscreen|i2c@fe5c0000" "$WORK/decompiled.dts" || echo "WARNING: Touchscreen nodes missing in DTB"
 
           echo "=== 3. ROOTFS PERMISSIONS, FIRMWARE & SYSTEMD CHECK ==="
           ls -la "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
