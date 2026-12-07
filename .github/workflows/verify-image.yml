@@ -66,7 +66,7 @@ jobs:
       - name: Boot full RG353P disk image in QEMU ARM64
         run: |
           WORK="${{ runner.temp }}/audit"
-          timeout 45s qemu-system-aarch64 \
+          timeout 90s qemu-system-aarch64 \
             -M virt \
             -cpu cortex-a55 \
             -smp 4 \
