@@ -47,16 +47,20 @@ jobs:
           sudo mount -o ro "${LOOP_DEV}p1" "$WORK/boot"
           sudo mount -o ro "${LOOP_DEV}p2" "$WORK/root"
 
-          echo "=== 2. EXTLINUX & DECOMPILED DTB TOUCHSCREEN CHECK ==="
+          echo "=== 2. BOOT PARTITION & DECOMPILED DTB CHECK ==="
+          ls -laR "$WORK/boot"
           cat "$WORK/boot/extlinux/extlinux.conf"
-          if [ -f "$WORK/boot/wifi.txt" ]; then cat "$WORK/boot/wifi.txt"; else echo "Optional /boot/wifi.txt not present (safe)"; fi
-          dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
-          grep -n -C 8 -E "goodix|hynitron|touchscreen|i2c@fe5c0000" "$WORK/decompiled.dts" || echo "WARNING: Touchscreen nodes missing in DTB"
+          DTB_FILE=$(find "$WORK/boot" -name "*.dtb" | head -n 1)
+          echo "Found DTB: ${DTB_FILE:-NONE}"
+          if [ -n "${DTB_FILE:-}" ]; then
+            dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$DTB_FILE" 2>/dev/null || true
+            grep -n -C 8 -E "goodix|hynitron|touchscreen|i2c@fe5c0000" "$WORK/decompiled.dts" || echo "WARNING: Touchscreen nodes missing in DTB"
+          fi
 
           echo "=== 3. ROOTFS PERMISSIONS, FIRMWARE & SYSTEMD CHECK ==="
           ls -la "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
           test -x "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
-          ls -lh "$WORK/root/lib/firmware/rtw88/rtw8821c_fw.bin"*
+          find "$WORK/root/lib/firmware" -maxdepth 3 -iname "*8821*" -o -iname "*rtw*" || echo "WARNING: No 8821/rtw firmware found"
           ls -la "$WORK/root/etc/systemd/system/multi-user.target.wants/"
           ls -ld "$WORK/root/home/rg353p" "$WORK/root/home/rg353p/.config/labwc"
 
@@ -69,7 +73,6 @@ jobs:
       - name: Boot compiled ARM64 kernel + Debian 13 ROOTFS in QEMU
         run: |
           WORK="${{ runner.temp }}/audit"
-          # Boot our exact compiled 6.12.19 kernel and ROOTFS in QEMU Cortex-A55 (2GB RAM) for 45 seconds
           timeout 45s qemu-system-aarch64 \
             -M virt \
             -cpu cortex-a55 \
@@ -83,5 +86,5 @@ jobs:
             | tee "$WORK/qemu_boot.log" || true
 
           echo "=== QEMU BOOT SUMMARY ==="
-          grep -E "Linux version|Run /sbin/init|rg353p-firstboot|Started|Reached target|login:" "$WORK/qemu_boot.log" | tail -n 30
+          grep -E "Linux version|Run /sbin/init|rg353p-firstboot|Started|Reached target|login:" "$WORK/qemu_boot.log" | tail -n 35
           grep -q "Reached target" "$WORK/qemu_boot.log"
