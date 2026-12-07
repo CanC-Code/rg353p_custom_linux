@@ -74,7 +74,7 @@ jobs:
             -kernel "$WORK/Image" \
             -drive file="$WORK/rg353p.img",if=none,format=raw,id=hd0 \
             -device virtio-blk-pci,drive=hd0 \
-            -append "root=LABEL=ROOTFS rootwait rw console=ttyAMA0 systemd.unit=multi-user.target" \
+            -append "root=PARTUUID=35303530-02 rootwait rw console=ttyAMA0 systemd.unit=multi-user.target" \
             | tee "$WORK/qemu_boot.log" || true
 
           echo "=== QEMU BOOT SUMMARY ==="
