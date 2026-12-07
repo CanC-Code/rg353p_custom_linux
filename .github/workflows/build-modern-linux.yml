@@ -14,7 +14,7 @@ on:
       image_size_mb:
         description: 'Total disk image size in MB (minimum 3584)'
         required: true
-        default: '4096'
+        default: '4090'
 
 permissions:
   contents: read
@@ -164,7 +164,9 @@ jobs:
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/dtb/rk3566-rg353p.dtb"
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/rk3566.dtb"
 
-          printf "LABEL debian.linux\n  LINUX /boot/linux\n  FDT /boot/dtb/rk3566-rg353p.dtb\n  APPEND root=PARTUUID=35303530-02 rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0 quiet\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
+          sudo cp extracted_files/boot_files/anbernic-boot.conf "$MNT_BOOT/anbernic-boot.conf"
+          sudo touch "$MNT_BOOT/bootb"
+          printf "LABEL anbernic.linux\n  LINUX /boot/linux\n  FDTDIR /boot/dtb\n  APPEND root=PARTUUID=35303530-02 rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
           printf "# Line 1: Wi-Fi SSID\n# Line 2: Wi-Fi Password\n" | sudo tee "$MNT_BOOT/wifi.txt" >/dev/null
 
           # Populate Partition 2 (ROOTFS)
