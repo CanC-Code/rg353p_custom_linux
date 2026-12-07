@@ -1,0 +1,87 @@
+name: Verify Built RG353P Image Remotely (Audit + QEMU ARM64 Boot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_run_id:
+        description: 'Run ID of build-modern-linux.yml to audit & boot-test'
+        required: true
+        default: '47746401459'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  audit-and-boot-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install inspection and QEMU ARM64 emulation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            xz-utils parted fdisk util-linux dosfstools e2fsprogs \
+            device-tree-compiler qemu-system-arm
+
+      - name: Download artifact from run ${{ github.event.inputs.target_run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          name: rg353p-debian-trixie-arm64
+          run-id: ${{ github.event.inputs.target_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/artifact
+
+      - name: Decompress image and audit MBR, SPL, DTB, and Rootfs
+        run: |
+          WORK="${{ runner.temp }}/audit"
+          mkdir -p "$WORK/boot" "$WORK/root"
+          xz -dkc "${{ runner.temp }}/artifact/rg353p-debian-trixie-arm64.img.xz" > "$WORK/rg353p.img"
+
+          echo "=== 1. PARTITION TABLE & ROCKCHIP SPL SIGNATURE ==="
+          fdisk -l "$WORK/rg353p.img"
+          SPL_HEX=$(dd if="$WORK/rg353p.img" bs=512 skip=64 count=1 status=none | xxd -p -l 4)
+          echo "Sector 64 SPL magic: $SPL_HEX (expected: 3b8cdcfc)"
+          test "$SPL_HEX" = "3b8cdcfc"
+
+          LOOP_DEV=$(sudo losetup -fP --show "$WORK/rg353p.img")
+          sudo mount -o ro "${LOOP_DEV}p1" "$WORK/boot"
+          sudo mount -o ro "${LOOP_DEV}p2" "$WORK/root"
+
+          echo "=== 2. EXTLINUX & DECOMPILED DTB TOUCHSCREEN CHECK ==="
+          cat "$WORK/boot/extlinux/extlinux.conf"
+          cat "$WORK/boot/wifi.txt"
+          dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
+          grep -n -C 6 -E "goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
+
+          echo "=== 3. ROOTFS PERMISSIONS, FIRMWARE & SYSTEMD CHECK ==="
+          ls -la "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
+          test -x "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
+          ls -lh "$WORK/root/lib/firmware/rtw88/rtw8821c_fw.bin"*
+          ls -la "$WORK/root/etc/systemd/system/multi-user.target.wants/"
+          ls -ld "$WORK/root/home/rg353p" "$WORK/root/home/rg353p/.config/labwc"
+
+          # Extract kernel + a writable test copy of ROOTFS for QEMU boot test
+          cp "$WORK/boot/linux" "$WORK/Image"
+          sudo umount "$WORK/boot" "$WORK/root"
+          sudo dd if="${LOOP_DEV}p2" of="$WORK/rootfs_test.ext4" bs=4M status=none
+          sudo losetup -d "$LOOP_DEV"
+
+      - name: Boot compiled ARM64 kernel + Debian 13 ROOTFS in QEMU
+        run: |
+          WORK="${{ runner.temp }}/audit"
+          # Boot our exact compiled 6.12.19 kernel and ROOTFS in QEMU Cortex-A55 (2GB RAM) for 45 seconds
+          timeout 45s qemu-system-aarch64 \
+            -M virt \
+            -cpu cortex-a55 \
+            -smp 4 \
+            -m 2048 \
+            -nographic \
+            -kernel "$WORK/Image" \
+            -drive file="$WORK/rootfs_test.ext4",if=none,format=raw,id=hd0 \
+            -device virtio-blk-pci,drive=hd0 \
+            -append "root=/dev/vda rw console=ttyAMA0 systemd.unit=multi-user.target" \
+            | tee "$WORK/qemu_boot.log" || true
+
+          echo "=== QEMU BOOT SUMMARY ==="
+          grep -E "Linux version|Run /sbin/init|rg353p-firstboot|Started|Reached target|login:" "$WORK/qemu_boot.log" | tail -n 30
+          grep -q "Reached target" "$WORK/qemu_boot.log"
