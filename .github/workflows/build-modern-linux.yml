@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/kernel_out
-          key: rg353p-kernel-${{ github.event.inputs.kernel_version }}-${{ hashFiles('patches/enable-rg353p-touchscreen.sh') }}
+          key: rg353p-kernel-zram-v2-${{ github.event.inputs.kernel_version }}-${{ hashFiles('patches/enable-rg353p-touchscreen.sh') }}
 
       - name: Download, patch, and compile Mainline Linux ARM64 kernel
         if: steps.kernel-cache.outputs.cache-hit != 'true'
@@ -75,6 +75,9 @@ jobs:
                            --enable KEYBOARD_ADC \
                            --module RTW88 \
                            --module RTW88_8821CS \
+                           --enable ZRAM \
+                           --enable ZRAM_BACKEND_ZSTD \
+                           --set-str ZRAM_DEF_COMP "zstd" \
                            --enable ZRAM \
                            --enable ZRAM_BACKEND_ZSTD \
                            --set-str ZRAM_DEF_COMP "zstd" \
