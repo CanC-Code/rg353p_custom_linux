@@ -1,4 +1,4 @@
-name: Verify Built RG353P Image Remotely (Audit + QEMU ARM64 Boot)
+name: Verify Built RG353P Image Remotely (Stock Parity + DTB/Driver + QEMU Boot)
 
 on:
   workflow_dispatch:
@@ -15,6 +15,9 @@ jobs:
   audit-and-boot-test:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for stock Anbernic reference files
+        uses: actions/checkout@v4
+
       - name: Install inspection and QEMU ARM64 emulation tools
         run: |
           sudo apt-get update -qq
@@ -30,31 +33,60 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/artifact
 
-      - name: Decompress image and audit MBR, SPL, DTB, and Rootfs
+      - name: Direct Stock-vs-Built Parity, Bootloader SHA256, DTB & Driver Audit
         run: |
           WORK="${{ runner.temp }}/audit"
           mkdir -p "$WORK/boot" "$WORK/root"
           xz -dkc "${{ runner.temp }}/artifact/rg353p-debian-trixie-arm64.img.xz" > "$WORK/rg353p.img"
 
-          echo "=== 1. PARTITION TABLE & ROCKCHIP SPL SIGNATURE ==="
+          echo "=== 1. FAT32-SAFE SIZE & PARTITION GEOMETRY VS STOCK ==="
+          IMG_BYTES=$(stat -c%s "$WORK/rg353p.img")
+          echo "Uncompressed image size: $IMG_BYTES bytes (FAT32 max: 4294967295)"
+          test "$IMG_BYTES" -lt 4294967295
           fdisk -l "$WORK/rg353p.img"
           fdisk -l "$WORK/rg353p.img" | grep -q "Disk identifier: 0x35303530"
-          SPL_HEX=$(dd if="$WORK/rg353p.img" bs=512 skip=64 count=1 status=none | xxd -p -l 4)
-          echo "Sector 64 SPL magic: $SPL_HEX (expected: 524b4e53)"
-          test "$SPL_HEX" = "524b4e53"
+          fdisk -l "$WORK/rg353p.img" | grep -E "rg353p\.img1\s+\*\s+32768\s+1081343\s+1048576\s+512M\s+c\s+W95 FAT32 \(LBA\)"
+
+          echo "=== 2. BYTE-FOR-BYTE BOOTLOADER SHA256 VS STOCK (SECTORS 64..32767) ==="
+          STOCK_SPL_SHA=$(dd if=extracted_files/uboot_raw_16mb.bin bs=512 skip=64 count=32704 status=none | sha256sum | awk '{print $1}')
+          BUILT_SPL_SHA=$(dd if="$WORK/rg353p.img" bs=512 skip=64 count=32704 status=none | sha256sum | awk '{print $1}')
+          echo "Stock SPL+UBoot SHA256: $STOCK_SPL_SHA"
+          echo "Built SPL+UBoot SHA256: $BUILT_SPL_SHA"
+          test "$STOCK_SPL_SHA" = "$BUILT_SPL_SHA"
 
           LOOP_DEV=$(sudo losetup -fP --show "$WORK/rg353p.img")
+          sudo blkid "${LOOP_DEV}p1" "${LOOP_DEV}p2"
+          sudo blkid "${LOOP_DEV}p1" | grep -q 'LABEL="ANBERNIC"'
+          sudo blkid "${LOOP_DEV}p2" | grep -q 'LABEL="ROOTFS"'
+
           sudo mount -o ro "${LOOP_DEV}p1" "$WORK/boot"
           sudo mount -o ro "${LOOP_DEV}p2" "$WORK/root"
 
-          echo "=== 2. EXTLINUX & DECOMPILED DTB TOUCHSCREEN CHECK ==="
+          echo "=== 3. STOCK ANBERNIC BOOT PROTOCOL FILES & EXTLINUX PARITY ==="
+          test -f "$WORK/boot/bootb"
+          cmp -s extracted_files/boot_files/anbernic-boot.conf "$WORK/boot/anbernic-boot.conf"
+          test -s "$WORK/boot/boot/linux"
+          test -s "$WORK/boot/boot/dtb/rk3566-rg353p.dtb"
+          test -s "$WORK/boot/boot/rk3566.dtb"
+          file "$WORK/boot/boot/linux" | grep -q "ARM64"
           cat "$WORK/boot/extlinux/extlinux.conf"
-          cat "$WORK/boot/wifi.txt"
-          dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
-          grep -n -C 6 -E "goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
+          grep -q "LINUX /boot/linux" "$WORK/boot/extlinux/extlinux.conf"
+          grep -q "FDTDIR /boot/dtb" "$WORK/boot/extlinux/extlinux.conf"
+          grep -q "root=PARTUUID=35303530-02" "$WORK/boot/extlinux/extlinux.conf"
 
-          echo "=== 3. ROOTFS PERMISSIONS, FIRMWARE & SYSTEMD CHECK ==="
-          ls -la "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
+          echo "=== 4. REAL RG353P DTB HARDWARE NODES & MATCHING KERNEL DRIVERS ==="
+          dtc -I dtb -O dts -o "$WORK/decompiled.dts" "$WORK/boot/boot/dtb/rk3566-rg353p.dtb" 2>/dev/null
+          grep -E "compatible = \"anbernic,rg353p\"|elida,kd35t133|rockchip,rk817|arm,mali-bifrost|adc-joystick|goodix,gt911|hynitron,cst340" "$WORK/decompiled.dts"
+          KVER=$(ls "$WORK/root/lib/modules" | head -n 1)
+          echo "Installed kernel modules version: $KVER"
+          for mod in panel-elida-kd35t133 panfrost rk817_charger snd_soc_rk817 goodix_ts rtw88_8821cs; do
+            find "$WORK/root/lib/modules/$KVER" -name "*${mod}*" | grep -q . \
+              || grep -q "${mod}" "$WORK/root/lib/modules/$KVER/modules.builtin" \
+              || { echo "MISSING DRIVER: $mod"; exit 1; }
+            echo "Verified driver present: $mod"
+          done
+
+          echo "=== 5. ROOTFS PERMISSIONS, WIRELESS FIRMWARE & SYSTEMD CHECK ==="
           test -x "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
           ls -lh "$WORK/root/lib/firmware/rtw88/rtw8821c_fw.bin" "$WORK/root/lib/firmware/rtl_bt/rtl8821cs_fw.bin"
           ls -la "$WORK/root/etc/systemd/system/multi-user.target.wants/"
