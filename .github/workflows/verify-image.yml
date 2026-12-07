@@ -40,8 +40,8 @@ jobs:
           echo "=== 1. PARTITION TABLE & ROCKCHIP SPL SIGNATURE ==="
           fdisk -l "$WORK/rg353p.img"
           SPL_HEX=$(dd if="$WORK/rg353p.img" bs=512 skip=64 count=1 status=none | xxd -p -l 4)
-          echo "Sector 64 SPL magic: $SPL_HEX (expected: 3b8cdcfc)"
-          test "$SPL_HEX" = "3b8cdcfc"
+          echo "Sector 64 SPL magic: $SPL_HEX (expected: 524b4e53)"
+          test "$SPL_HEX" = "524b4e53"
 
           LOOP_DEV=$(sudo losetup -fP --show "$WORK/rg353p.img")
           sudo mount -o ro "${LOOP_DEV}p1" "$WORK/boot"
