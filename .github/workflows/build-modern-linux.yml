@@ -32,7 +32,7 @@ jobs:
           sudo apt-get install -y -qq \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu bc bison flex \
             libssl-dev libelf-dev dwarves cpio kmod u-boot-tools \
-            device-tree-compiler mmdebstrap qemu-user-binfmt qemu-user \
+            device-tree-compiler mmdebstrap debian-archive-keyring qemu-user-binfmt qemu-user \
             dosfstools e2fsprogs parted fdisk util-linux xz-utils curl
 
       - name: Cache compiled ARM64 kernel and modules
