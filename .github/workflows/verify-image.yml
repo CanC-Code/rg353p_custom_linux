@@ -65,7 +65,7 @@ jobs:
           ls -ld "$WORK/root/home/rg353p" "$WORK/root/home/rg353p/.config/labwc"
 
           # Extract kernel + a writable test copy of ROOTFS for QEMU boot test
-          cp "$WORK/boot/linux" "$WORK/Image"
+          cp "$WORK/boot/boot/linux" "$WORK/Image"
           sudo umount "$WORK/boot" "$WORK/root"
           sudo dd if="${LOOP_DEV}p2" of="$WORK/rootfs_test.ext4" bs=4M status=none
           sudo losetup -d "$LOOP_DEV"
