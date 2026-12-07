@@ -38,6 +38,7 @@ jobs:
 
           echo "=== 1. PARTITION TABLE & ROCKCHIP SPL SIGNATURE ==="
           fdisk -l "$WORK/rg353p.img"
+          fdisk -l "$WORK/rg353p.img" | grep -q "Disk identifier: 0x35303530"
           SPL_HEX=$(dd if="$WORK/rg353p.img" bs=512 skip=64 count=1 status=none | xxd -p -l 4)
           echo "Sector 64 SPL magic: $SPL_HEX (expected: 524b4e53)"
           test "$SPL_HEX" = "524b4e53"

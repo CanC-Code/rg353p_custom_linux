@@ -142,8 +142,7 @@ jobs:
           parted -s "$IMG_PATH" mkpart primary fat32 32768s 1081343s
           parted -s "$IMG_PATH" set 1 boot on
           parted -s "$IMG_PATH" set 1 lba on
-          printf "label-id: 0x35303530\n" | sfdisk --part-type "$IMG_PATH" 1 >/dev/null 2>&1 || true
-          echo "35303530" | xxd -r -p | dd of="$IMG_PATH" bs=1 seek=440 count=4 conv=notrunc status=none
+          sfdisk --disk-id "$IMG_PATH" 0x35303530
           parted -s "$IMG_PATH" mkpart primary ext4 1081344s 100%
 
           # 3. Write verified stock Rockchip SPL + U-Boot + Trust sectors (64..32767)
