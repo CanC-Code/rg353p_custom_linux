@@ -1,4 +1,5 @@
 [Unit]
+Before=ssh.service
 Description=RG353P First-Boot Partition Expand and Setup
 After=local-fs.target NetworkManager.service
 Before=getty@tty1.service

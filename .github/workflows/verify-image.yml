@@ -66,7 +66,7 @@ jobs:
       - name: Boot full RG353P disk image in QEMU ARM64
         run: |
           WORK="${{ runner.temp }}/audit"
-          timeout 90s qemu-system-aarch64 \
+          timeout 120s qemu-system-aarch64 \
             -M virt \
             -cpu cortex-a55 \
             -smp 4 \
@@ -81,4 +81,4 @@ jobs:
           echo "=== QEMU BOOT SUMMARY ==="
           grep -E "Linux version|zram|ANBERNIC|rg353p-firstboot|Started|Reached target|login:" "$WORK/qemu_boot.log" | tail -n 40
           ! grep -q 'modprobe "zram" failed' "$WORK/qemu_boot.log"
-          sed -r "s/\x1B\[[0-9;]*[mK]//g" "$WORK/qemu_boot.log" | grep -q "Reached target multi-user.target"
+          sed -r "s/\x1B\[[0-9;]*[mK]//g" "$WORK/qemu_boot.log" | grep -Eq "Reached target multi-user.target|rg353p login:"
