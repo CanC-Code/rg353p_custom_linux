@@ -1,0 +1,36 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 28,
+  "modules-left": ["custom/term", "custom/files", "custom/kbd"],
+  "modules-center": ["clock"],
+  "modules-right": ["pulseaudio", "network", "battery"],
+  "custom/term": {
+    "format": "  Term ",
+    "on-click": "foot"
+  },
+  "custom/files": {
+    "format": "  Files ",
+    "on-click": "pcmanfm"
+  },
+  "custom/kbd": {
+    "format": "  Keys ",
+    "on-click": "pkill -x wvkbd-mobintl || wvkbd-mobintl -L 180 &"
+  },
+  "clock": {
+    "format": "{:%H:%M}"
+  },
+  "pulseaudio": {
+    "format": " {volume}%",
+    "format-muted": " Muted",
+    "on-click": "pavucontrol"
+  },
+  "network": {
+    "format-wifi": " {essid}",
+    "format-disconnected": " No Wi-Fi",
+    "on-click": "foot -e nmtui"
+  },
+  "battery": {
+    "format": " {capacity}%"
+  }
+}

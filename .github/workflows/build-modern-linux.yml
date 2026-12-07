@@ -95,7 +95,8 @@ jobs:
           sudo mmdebstrap \
             --architectures=arm64 \
             --variant=minbase \
-            --include="systemd,systemd-sysv,udev,dbus,kmod,iproute2,iw,wpasupplicant,network-manager,bluez,openssh-server,sudo,locales,ca-certificates,curl,alsa-utils,pipewire,pipewire-audio,wireplumber,libgl1-mesa-dri,libgles2,mesa-vulkan-drivers,libsdl2-2.0-0,libinput-tools,evtest,parted,e2fsprogs,htop,nano,bash-completion" \
+            --components="main,contrib,non-free,non-free-firmware" \
+            --include="systemd,systemd-sysv,udev,dbus,kmod,iproute2,iw,wpasupplicant,network-manager,network-manager-gnome,bluez,blueman,openssh-server,sudo,locales,ca-certificates,curl,wget,git,firmware-realtek,alsa-utils,pipewire,pipewire-audio,wireplumber,pavucontrol,libgl1-mesa-dri,libgles2,mesa-vulkan-drivers,libsdl2-2.0-0,libsdl2-mixer-2.0-0,libsdl2-image-2.0-0,libsdl2-ttf-2.0-0,libopenal1,libinput-tools,evtest,triggerhappy,systemd-zram-generator,parted,e2fsprogs,exfatprogs,dosfstools,labwc,waybar,foot,pcmanfm,wvkbd,fonts-font-awesome,fonts-dejavu-core,xwayland,htop,nano,bash-completion" \
             "${{ github.event.inputs.debian_suite }}" \
             "$ROOTFS_DIR"
 
@@ -107,13 +108,17 @@ jobs:
 
           # Configure hostname, fstab, default user (rg353p / rg353p), and SSH
           echo "rg353p" | sudo tee "$ROOTFS_DIR/etc/hostname" >/dev/null
-          printf "LABEL=ROOTFS    /       ext4    defaults,noatime,commit=60  0 1\nLABEL=ANBERNIC  /boot   vfat    defaults,utf8,umask=000     0 2\n" | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
+          printf "LABEL=ROOTFS    /            ext4    defaults,noatime,commit=60  0 1\nLABEL=ANBERNIC  /boot        vfat    defaults,utf8,umask=000     0 2\n/dev/mmcblk2p1  /mnt/sdcard  auto    defaults,nofail,x-systemd.automount,x-systemd.device-timeout=2,uid=1000,gid=1000  0 0\n" | sudo tee "$ROOTFS_DIR/etc/fstab" >/dev/null
+          printf "# Line 1: Wi-Fi SSID\n# Line 2: Wi-Fi Password\n" | sudo tee "$MNT_BOOT/wifi.txt" >/dev/null || true
 
           sudo chroot "$ROOTFS_DIR" /bin/bash -c "
-            useradd -m -s /bin/bash -G sudo,video,audio,input,render rg353p
+            useradd -m -s /bin/bash -G sudo,video,audio,input,render,netdev,bluetooth rg353p
+            chown -R rg353p:rg353p /home/rg353p /mnt/sdcard
             echo 'rg353p:rg353p' | chpasswd
             echo 'root:root' | chpasswd
-            systemctl enable NetworkManager ssh bluetooth alsa-restore
+            echo 'rg353p ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/rg353p
+            chmod 0440 /etc/sudoers.d/rg353p
+            systemctl enable NetworkManager ssh bluetooth alsa-restore triggerhappy rg353p-firstboot
           "
 
       - name: Assemble bootable RG353P disk image (Stock Anbernic Protocol)

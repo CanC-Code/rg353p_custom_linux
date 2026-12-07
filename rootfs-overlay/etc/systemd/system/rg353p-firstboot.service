@@ -1,0 +1,12 @@
+[Unit]
+Description=RG353P First-Boot Partition Expand and Setup
+After=local-fs.target NetworkManager.service
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rg353p-firstboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

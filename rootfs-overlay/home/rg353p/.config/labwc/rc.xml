@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <gap>0</gap>
+  </core>
+  <theme>
+    <name>Clearlooks</name>
+    <titlebar>
+      <height>24</height>
+    </titlebar>
+  </theme>
+  <touch mapToOutput="DSI-1" mouseEmulation="yes"/>
+</labwc_config>
