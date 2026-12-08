@@ -71,7 +71,7 @@ jobs:
           file "$WORK/boot/boot/linux" | grep -q "ARM64"
           cat "$WORK/boot/extlinux/extlinux.conf"
           grep -q "LINUX /boot/linux" "$WORK/boot/extlinux/extlinux.conf"
-          grep -q "FDT /boot/dtb/rk3566-rg353p.dtb"
+          grep -q "FDT /boot/dtb/rk3566-rg353p.dtb" "$WORK/boot/extlinux/extlinux.conf"
           grep -q "console=tty0" "$WORK/boot/extlinux/extlinux.conf"
           grep -q "root=PARTUUID=35303530-02" "$WORK/boot/extlinux/extlinux.conf"
 
