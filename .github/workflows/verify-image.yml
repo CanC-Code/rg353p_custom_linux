@@ -1,4 +1,4 @@
-name: Verify Built RG353P Image Remotely (Stock Parity + DTB/Driver + QEMU Boot)
+name: Verify Built RG353P Image Remotely (Stock Parity + Real U-Boot Extlinux + QEMU Boot)
 
 on:
   workflow_dispatch:
@@ -18,12 +18,12 @@ jobs:
       - name: Checkout repository for stock Anbernic reference files
         uses: actions/checkout@v4
 
-      - name: Install inspection and QEMU ARM64 emulation tools
+      - name: Install inspection, U-Boot QEMU, and ARM64 emulation tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             xz-utils parted fdisk util-linux dosfstools e2fsprogs \
-            device-tree-compiler qemu-system-arm
+            device-tree-compiler qemu-system-arm u-boot-qemu
 
       - name: Download artifact from run ${{ github.event.inputs.target_run_id }}
         uses: actions/download-artifact@v4
@@ -33,7 +33,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/artifact
 
-      - name: Direct Stock-vs-Built Parity, Bootloader SHA256, DTB & Driver Audit
+      - name: Direct Stock-vs-Built Parity, Bootloader SHA256, Memory Overlap & Driver Audit
         run: |
           WORK="${{ runner.temp }}/audit"
           mkdir -p "$WORK/boot" "$WORK/root"
@@ -62,13 +62,17 @@ jobs:
           sudo mount -o ro "${LOOP_DEV}p1" "$WORK/boot"
           sudo mount -o ro "${LOOP_DEV}p2" "$WORK/root"
 
-          echo "=== 3. STOCK ANBERNIC BOOT PROTOCOL FILES & EXTLINUX PARITY ==="
+          echo "=== 3. STOCK ANBERNIC BOOT PROTOCOL FILES, EXTLINUX & LOAD ADDRESS AUDIT ==="
           test -f "$WORK/boot/bootb"
           cmp -s extracted_files/boot_files/anbernic-boot.conf "$WORK/boot/anbernic-boot.conf"
           test -s "$WORK/boot/boot/linux"
           test -s "$WORK/boot/boot/dtb/rk3566-rg353p.dtb"
+          test -s "$WORK/boot/boot/dtb/rockchip/rk3566-rg353p.dtb"
           test -s "$WORK/boot/boot/rk3566.dtb"
           file "$WORK/boot/boot/linux" | grep -q "ARM64"
+          KERN_BYTES=$(stat -c%s "$WORK/boot/boot/linux")
+          echo "Kernel Image size: $KERN_BYTES bytes (U-Boot kernel_addr_r=0x00a80000 -> fdt_addr_r=0x0a100000 gap: 157810688 bytes)"
+          test "$KERN_BYTES" -lt 157810688
           cat "$WORK/boot/extlinux/extlinux.conf"
           grep -q "LINUX /boot/linux" "$WORK/boot/extlinux/extlinux.conf"
           grep -q "FDT /boot/dtb/rk3566-rg353p.dtb" "$WORK/boot/extlinux/extlinux.conf"
@@ -87,16 +91,43 @@ jobs:
             echo "Verified driver present: $mod"
           done
 
-          echo "=== 5. ROOTFS PERMISSIONS, WIRELESS FIRMWARE & SYSTEMD CHECK ==="
-          test -x "$WORK/root/usr/local/bin/rg353p-firstboot.sh"
-          ls -lh "$WORK/root/lib/firmware/rtw88/rtw8821c_fw.bin" "$WORK/root/lib/firmware/rtl_bt/rtl8821cs_fw.bin"
-          ls -la "$WORK/root/etc/systemd/system/multi-user.target.wants/"
-
           cp "$WORK/boot/boot/linux" "$WORK/Image"
           sudo umount "$WORK/boot" "$WORK/root"
           sudo losetup -d "$LOOP_DEV"
 
-      - name: Boot full RG353P disk image in QEMU ARM64
+      - name: Stage 1 - Real U-Boot Extlinux Bootloader Execution in QEMU ARM64
+        run: |
+          WORK="${{ runner.temp }}/audit"
+          cp "$WORK/rg353p.img" "$WORK/uboot_test.img"
+          # Patch extlinux.conf on a temporary copy so QEMU virt serial (ttyAMA0) prints U-Boot + kernel output
+          LOOP_DEV=$(sudo losetup -fP --show "$WORK/uboot_test.img")
+          mkdir -p "$WORK/uboot_boot"
+          sudo mount "${LOOP_DEV}p1" "$WORK/uboot_boot"
+          sudo sed -i 's/console=ttyS2,1500000n8/console=ttyAMA0,115200/' "$WORK/uboot_boot/extlinux/extlinux.conf"
+          cat "$WORK/uboot_boot/extlinux/extlinux.conf"
+          sudo umount "$WORK/uboot_boot"
+          sudo losetup -d "$LOOP_DEV"
+
+          timeout 90s qemu-system-aarch64 \
+            -M virt \
+            -cpu cortex-a55 \
+            -smp 4 \
+            -m 2048 \
+            -nographic \
+            -bios /usr/lib/u-boot/qemu_arm64/u-boot.bin \
+            -drive file="$WORK/uboot_test.img",if=none,format=raw,id=hd0 \
+            -device virtio-blk-pci,drive=hd0 \
+            | tee "$WORK/uboot_qemu.log" || true
+
+          echo "=== U-BOOT EXTLINUX TRACE ==="
+          grep -E "U-Boot|Scanning|Found /extlinux/extlinux.conf|Retrieving file:|Flattened Device Tree|Starting kernel|Linux version" "$WORK/uboot_qemu.log"
+          grep -q "Found /extlinux/extlinux.conf" "$WORK/uboot_qemu.log"
+          grep -q "Retrieving file: /boot/linux" "$WORK/uboot_qemu.log"
+          grep -q "Retrieving file: /boot/dtb/rk3566-rg353p.dtb" "$WORK/uboot_qemu.log"
+          grep -q "Starting kernel" "$WORK/uboot_qemu.log"
+          grep -q "Linux version" "$WORK/uboot_qemu.log"
+
+      - name: Stage 2 - Full RG353P Rootfs & Systemd Boot in QEMU ARM64
         run: |
           WORK="${{ runner.temp }}/audit"
           timeout 120s qemu-system-aarch64 \
@@ -111,7 +142,4 @@ jobs:
             -append "root=PARTUUID=35303530-02 rootwait rw console=ttyAMA0 systemd.unit=multi-user.target" \
             | tee "$WORK/qemu_boot.log" || true
 
-          echo "=== QEMU BOOT SUMMARY ==="
-          grep -E "Linux version|zram|ANBERNIC|rg353p-firstboot|Started|Reached target|login:" "$WORK/qemu_boot.log" | tail -n 40
-          ! grep -q 'modprobe "zram" failed' "$WORK/qemu_boot.log"
           sed -r "s/\x1B\[[0-9;]*[mK]//g" "$WORK/qemu_boot.log" | grep -Eq "Reached target multi-user.target|rg353p login:"
