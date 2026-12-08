@@ -165,6 +165,7 @@ jobs:
           sudo cp "${{ runner.temp }}/kernel_out/rk3566-rg353p.dtb" "$MNT_BOOT/boot/rk3566.dtb"
 
           sudo cp extracted_files/boot_files/anbernic-boot.conf "$MNT_BOOT/anbernic-boot.conf"
+          sudo cp extracted_files/boot_files/uboot.img "$MNT_BOOT/uboot.img"
           sudo touch "$MNT_BOOT/bootb"
           sudo mkdir -p "$MNT_BOOT/boot/dtb/rockchip"
           sudo cp "$MNT_BOOT/boot/dtb/rk3566-rg353p.dtb" "$MNT_BOOT/boot/dtb/rockchip/rk3566-rg353p.dtb"

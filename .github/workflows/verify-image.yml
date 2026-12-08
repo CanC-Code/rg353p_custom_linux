@@ -64,6 +64,8 @@ jobs:
 
           echo "=== 3. STOCK ANBERNIC BOOT PROTOCOL FILES, EXTLINUX & LOAD ADDRESS AUDIT ==="
           test -f "$WORK/boot/bootb"
+          test -s "$WORK/boot/uboot.img"
+          cmp -s extracted_files/boot_files/uboot.img "$WORK/boot/uboot.img"
           cmp -s extracted_files/boot_files/anbernic-boot.conf "$WORK/boot/anbernic-boot.conf"
           test -s "$WORK/boot/boot/linux"
           test -s "$WORK/boot/boot/dtb/rk3566-rg353p.dtb"
