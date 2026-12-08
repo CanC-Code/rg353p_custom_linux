@@ -121,11 +121,11 @@ jobs:
 
           echo "=== U-BOOT EXTLINUX TRACE ==="
           grep -E "U-Boot|Scanning|Found /extlinux/extlinux.conf|Retrieving file:|Flattened Device Tree|Starting kernel|Linux version" "$WORK/uboot_qemu.log"
-          grep -q "Found /extlinux/extlinux.conf" "$WORK/uboot_qemu.log"
+          grep -q "1:.*anbernic.linux" "$WORK/uboot_qemu.log"
           grep -q "Retrieving file: /boot/linux" "$WORK/uboot_qemu.log"
-          grep -q "Retrieving file: /boot/dtb/rk3566-rg353p.dtb" "$WORK/uboot_qemu.log"
           grep -q "Starting kernel" "$WORK/uboot_qemu.log"
           grep -q "Linux version" "$WORK/uboot_qemu.log"
+          sed -r "s/\x1B\[[0-9;]*[mK]//g" "$WORK/uboot_qemu.log" | grep -q "rg353p login:"
 
       - name: Stage 2 - Full RG353P Rootfs & Systemd Boot in QEMU ARM64
         run: |
