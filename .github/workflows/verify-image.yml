@@ -71,7 +71,8 @@ jobs:
           file "$WORK/boot/boot/linux" | grep -q "ARM64"
           cat "$WORK/boot/extlinux/extlinux.conf"
           grep -q "LINUX /boot/linux" "$WORK/boot/extlinux/extlinux.conf"
-          grep -q "FDTDIR /boot/dtb" "$WORK/boot/extlinux/extlinux.conf"
+          grep -q "FDT /boot/dtb/rk3566-rg353p.dtb"
+          grep -q "console=tty0" "$WORK/boot/extlinux/extlinux.conf"
           grep -q "root=PARTUUID=35303530-02" "$WORK/boot/extlinux/extlinux.conf"
 
           echo "=== 4. REAL RG353P DTB HARDWARE NODES & MATCHING KERNEL DRIVERS ==="

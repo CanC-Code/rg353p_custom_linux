@@ -166,7 +166,9 @@ jobs:
 
           sudo cp extracted_files/boot_files/anbernic-boot.conf "$MNT_BOOT/anbernic-boot.conf"
           sudo touch "$MNT_BOOT/bootb"
-          printf "LABEL anbernic.linux\n  LINUX /boot/linux\n  FDTDIR /boot/dtb\n  APPEND root=PARTUUID=35303530-02 rootwait rw console=ttyS2,1500000n8 fbcon=rotate:0\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
+          sudo mkdir -p "$MNT_BOOT/boot/dtb/rockchip"
+          sudo cp "$MNT_BOOT/boot/dtb/rk3566-rg353p.dtb" "$MNT_BOOT/boot/dtb/rockchip/rk3566-rg353p.dtb"
+          printf "LABEL anbernic.linux\n  LINUX /boot/linux\n  FDT /boot/dtb/rk3566-rg353p.dtb\n  APPEND root=PARTUUID=35303530-02 rootwait rw console=ttyS2,1500000n8 console=tty0 fbcon=rotate:0\n" | sudo tee "$MNT_BOOT/extlinux/extlinux.conf" >/dev/null
           printf "# Line 1: Wi-Fi SSID\n# Line 2: Wi-Fi Password\n" | sudo tee "$MNT_BOOT/wifi.txt" >/dev/null
 
           # Populate Partition 2 (ROOTFS)
